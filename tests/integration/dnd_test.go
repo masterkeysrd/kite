@@ -350,7 +350,7 @@ func runGhostLifecycle(t *testing.T, p *dndPort, end func(*dndPort, geom.Point))
 		t.Errorf("body children = %d, want %d: DOM touched", got, bodyChildren)
 	}
 
-	if len(p.view().Overlays()) != 0 {
+	if len(p.view().TopLayer()) != 0 {
 		t.Error("the ghost joined the overlay list")
 	}
 

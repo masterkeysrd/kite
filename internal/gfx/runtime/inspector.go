@@ -266,9 +266,8 @@ func (e *Window) InspectionBounds() map[dom.Node]geom.Rect {
 func (e *Window) inspectionLayoutBounds() map[layout.Node]layout.Rect {
 	rv := e.tree
 	bounds := make(map[layout.Node]layout.Rect)
-	e.computeAllBounds(rv.Fragment(), layout.Point{}, bounds)
-	for _, overlay := range rv.Overlays() {
-		e.computeAllBounds(overlay.Fragment(), overlay.Offset(), bounds)
+	for _, layer := range rv.Layers() {
+		e.computeAllBounds(layer.Fragment(), layer.Offset(), bounds)
 	}
 	return bounds
 }
@@ -286,11 +285,11 @@ func (e *Window) InspectionSnapshot() *inspector.InspectorPayload {
 		Fragments: e.snapshotFragment(rv.Fragment(), layout.Point{X: 0, Y: 0}),
 	}
 
-	for overlayEl := range doc.Overlays() {
+	for overlayEl := range internaldom.TopLayer(doc) {
 		payload.Overlays = append(payload.Overlays, e.snapshotNode(overlayEl, boundsMap, liveNodes))
 	}
 
-	for _, overlayRO := range rv.Overlays() {
+	for _, overlayRO := range rv.TopLayer() {
 		fragment := e.snapshotFragment(overlayRO.Fragment(), overlayRO.Offset())
 		payload.OverlayFrags = append(payload.OverlayFrags, fragment)
 	}

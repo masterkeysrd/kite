@@ -32,6 +32,9 @@ func TestDialogInteraction(t *testing.T) {
 		if ke.MatchString("d") && activeDialog == nil {
 			activeDialog = element.Dialog(element.Box("Modal Content")).ZIndex(100)
 			env.App.Document().AppendChild(activeDialog)
+			if err := activeDialog.ShowModal(); err != nil {
+				t.Errorf("ShowModal = %v", err)
+			}
 		}
 	})
 

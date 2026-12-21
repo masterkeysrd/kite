@@ -1323,7 +1323,7 @@ func TestPainterDragGhostPaintsAtOriginInTranslucentLayer(t *testing.T) {
 		t.Errorf("ghost transparency = %v, want %v", got, want)
 	}
 
-	if len(view.Overlays()) != 0 {
+	if len(view.TopLayer()) != 0 {
 		t.Error("painting the ghost added an overlay")
 	}
 }

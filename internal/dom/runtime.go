@@ -28,6 +28,7 @@ type Runtime interface {
 	IsUserSelectable(dom.Node) bool
 	Focus
 	PointerCapture
+	Popovers
 }
 
 // Geometry answers CSSOM View queries on the document loop. Lengths are in

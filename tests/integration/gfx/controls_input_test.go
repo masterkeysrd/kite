@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -264,16 +265,26 @@ type dialogProps struct {
 var dialogDemo = kitex.FC("DialogDemo", func(p dialogProps) kitex.Node {
 	open, setOpen := kitex.UseState(false)
 	card := style.S().Width(style.Px(200)).Height(style.Px(100)).Background(style.White)
+	handleCancel := func(e event.Event) {
+		*p.cancels++
+		if !*p.closed {
+			e.PreventDefault()
+		}
+	}
+
+	handleClose := func(event.Event) {
+		setOpen(false)
+	}
+
 	var dialog kitex.Node
 	if open() {
 		dialog = ui.Dialog(ui.DialogProps{
-			ID: "dialog",
-			OnCancel: func() {
-				*p.cancels++
-				if *p.closed {
-					setOpen(false)
-				}
-			},
+			ID:       "dialog",
+			Open:     true,
+			Modal:    true,
+			ClosedBy: dom.DialogClosedByAny,
+			OnCancel: handleCancel,
+			OnClose:  handleClose,
 		},
 			ui.Box(ui.BoxProps{ID: "card", Style: card},
 				ui.Button(ui.ButtonProps{ID: "yes"}, kitex.Text("Yes")),
@@ -370,7 +381,7 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 	env.User().Click(env.GetNodeByID("open"))
 	env.Play("<Esc>")
 	if cancels != 3 || env.GetNodeByID("dialog") == nil {
-		t.Error("the dialog never closes itself; the owner decides")
+		t.Error("a cancel event the owner prevents keeps the dialog open")
 	}
 	env.User().Click(env.GetNodeByID("no"))
 	if env.GetNodeByID("dialog") != nil {
@@ -394,6 +405,9 @@ func TestDialogKeepsWheelInput(t *testing.T) {
 
 	dialog := element.Dialog(element.Box().Style(style.S().Width(style.Px(100)).Height(style.Px(60))))
 	page.AppendChild(dialog)
+	if err := dialog.ShowModal(); err != nil {
+		t.Fatalf("ShowModal = %v", err)
+	}
 	env.Flush()
 	env.Wheel(200, 150, 0, 40)
 	env.Wheel(10, 10, 0, 40)

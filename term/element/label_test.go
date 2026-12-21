@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -64,7 +65,7 @@ func TestLabelExplicitControls(t *testing.T) {
 			env.Click(1, 0)
 			env.Flush()
 			if _, ok := ctrl.(*element.SelectElement); ok {
-				if len(slices.Collect(env.Document().Overlays())) != 1 {
+				if len(slices.Collect(internaldom.TopLayer(env.Document()))) != 1 {
 					t.Fatal("select did not open")
 				}
 			} else if !env.Document().IsElementFocused(ctrl) {

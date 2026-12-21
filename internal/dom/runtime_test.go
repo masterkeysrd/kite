@@ -148,6 +148,15 @@ func (*testHost) ReleasePointerCapture(dom.Element, int32) error {
 }
 
 func (*testHost) HasPointerCapture(dom.Element, int32) bool { return false }
+
+func (*testHost) ShowPopover(dom.Element, dom.PopoverOptions) error { return nil }
+func (*testHost) HidePopover(dom.Element) error                     { return nil }
+func (*testHost) TogglePopover(dom.Element, dom.TogglePopoverOptions) (bool, error) {
+	return false, nil
+}
+func (*testHost) IsPopoverOpen(dom.Element) bool        { return false }
+func (*testHost) PopoverSource(dom.Element) dom.Element { return nil }
+func (*testHost) PopoverLeaving(dom.Node)               {}
 func (h *testHost) PointerCaptureLeaving(n dom.Node) {
 	h.captureOut = append(h.captureOut, n)
 }

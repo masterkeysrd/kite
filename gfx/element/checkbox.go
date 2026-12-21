@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 // newUABox creates a box for a control's UA subtree. UA nodes are never
@@ -93,6 +94,7 @@ func focusOnMouseDown(el Element, e event.Event) {
 // CheckboxElement is a control with an on and an off state.
 type CheckboxElement struct {
 	elementBase[CheckboxElement]
+	validityState
 	checked  bool
 	mark     *BoxElement
 	name     string
@@ -115,6 +117,8 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 		c,
 		elementStyles{Default: new(choiceStyle(checked, 5))},
 	)
+	validity.Bind(&c.validityState, c, c.validityControl)
+	validity.Watch(&c.validityState)
 	c.mark = choiceMark(doc, "ua-checkbox-mark", 2)
 	root := doc.CreateElement("ua-checkbox-root")
 	root.AppendChild(c.mark)
@@ -350,6 +354,7 @@ func (g *RadioGroupElement) Disabled(v bool) *RadioGroupElement {
 // RadioElement is one choice in a [RadioGroupElement].
 type RadioElement struct {
 	elementBase[RadioElement]
+	validityState
 	value    string
 	name     string
 	mark     *BoxElement
@@ -373,6 +378,8 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 		r,
 		elementStyles{Default: new(choiceStyle(false, choiceSize/2))},
 	)
+	validity.Bind(&r.validityState, r, r.validityControl)
+	validity.Watch(&r.validityState, event.EventClick)
 	r.mark = choiceMark(doc, "ua-radio-mark", 4)
 	root := doc.CreateElement("ua-radio-root")
 	root.AppendChild(r.mark)

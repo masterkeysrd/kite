@@ -52,6 +52,10 @@ func TestGeneratedProps_ForwardAllElementProps(t *testing.T) {
 		OnInput:                     func(*event.InputEvent) {},
 		OnInputCapture:              func(*event.InputEvent) {},
 		OnScroll:                    func(*event.ScrollEvent) {},
+		OnBeforeToggle:              func(*event.ToggleEvent) {},
+		OnToggle:                    func(*event.ToggleEvent) {},
+		OnInvalid:                   func(event.Event) {},
+		Popover:                     dom.PopoverAuto,
 		OnScrollCapture:             func(*event.ScrollEvent) {},
 		OnSelectionChange:           func(*event.SelectionChangeEvent) {},
 		OnSelectionChangeCapture:    func(*event.SelectionChangeEvent) {},
@@ -115,7 +119,6 @@ func TestGeneratedProps_ForwardAllElementProps(t *testing.T) {
 		reflect.TypeFor[InputProps](),
 		reflect.TypeFor[TextAreaProps](),
 		reflect.TypeFor[TDProps](),
-		reflect.TypeFor[OverlayProps](),
 		reflect.TypeFor[DialogProps](),
 		reflect.TypeFor[FormProps](),
 	}

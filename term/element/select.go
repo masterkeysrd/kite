@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/collections"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/validity"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -133,11 +134,13 @@ type SelectElement struct {
 	options  []*OptionElement
 	uaButton *ButtonElement
 	uaText   *TextElement
-	overlay  *OverlayElement
+	menu     *BoxElement
 	isOpen   bool
 	onChange func(string)
 	escSub   event.Subscription
 	clickSub event.Subscription
+
+	validityState
 
 	name     string
 	disabled bool
@@ -160,6 +163,8 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 			Intrinsic: &intrinsicSelectStyle,
 		},
 	)
+	validity.Bind(&s.validityState, s, s.validityControl)
+	validity.Watch(&s.validityState)
 
 	// UA Shadow Subtree: Trigger Button. We force DisplayFlex here via selectButtonStyle
 	// so that the text is left-aligned and the chevron is right-aligned.
@@ -376,8 +381,11 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 		width = style.Cells(int(max(25, rect.Size.Width)))
 	}
 
-	// Create overlay content
-	content := Box().Style(selectDropdownBaseStyle.Width(width))
+	// Create menu content
+	content := Box().Style(selectDropdownBaseStyle.
+		Width(width).
+		PositionArea(style.PositionAreaBottomStart).
+		PositionTryFallbacks(style.AnchorFallbackFlipBlock))
 	content.ScrollbarY(true)
 
 	for _, opt := range s.options {
@@ -388,13 +396,11 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 		content.AddChild(btn)
 	}
 
-	s.overlay = NewOverlay(doc, s, content).
-		WithPlacement(geom.PlacementBottom).
-		WithFlip(true).
-		WithZIndex(1000)
-
+	s.menu = content
 	s.isOpen = true
-	doc.AppendChild(s.overlay)
+	content.SetPopover(dom.PopoverManual)
+	doc.AppendChild(content)
+	_ = content.ShowPopover(dom.PopoverOptions{Source: s})
 
 	autofocus := content.FirstChild()
 	if s.value != "" {
@@ -410,7 +416,7 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	}
 
 	doc.PushScope(&dom.FocusScope{
-		Root:      s.overlay,
+		Root:      s.menu,
 		Autofocus: autofocus.(dom.Element),
 	})
 
@@ -467,7 +473,7 @@ func (s *SelectElement) watchDropdown(doc dom.Document) {
 			return
 		}
 		// If click is outside the overlay and not on the select itself, close.
-		if !s.Contains(target) && !s.overlay.Contains(target) {
+		if !s.Contains(target) && !s.menu.Contains(target) {
 			s.closeDropdown()
 		}
 	}, event.Capture())
@@ -497,8 +503,8 @@ func (s *SelectElement) closeDropdown() {
 		return
 	}
 
-	doc.RemoveChild(s.overlay)
-	s.overlay = nil
+	doc.RemoveChild(s.menu)
+	s.menu = nil
 
 	doc.PopScope()
 	s.uaButton.Focus()

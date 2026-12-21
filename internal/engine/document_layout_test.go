@@ -86,9 +86,7 @@ func TestDocumentLayoutText(t *testing.T) {
 			p := testLayoutPipeline(doc, tree)
 			p.QuantumScale = float32(s)
 			p.TextHitTester = textGrid{s}
-			if tc.origin != (layout.Point{}) {
-				p.RootOffset = func() layout.Point { return tc.origin }
-			}
+			tree.SetOffset(tc.origin)
 			n := doc.CreateTextNode("abcdefgh")
 			ro := render.NewText(n, nil)
 			p.SetRenderObject(n, ro)
@@ -215,7 +213,7 @@ func TestDocumentLayoutLogicalGeometry(t *testing.T) {
 					HasScrollbarX: true, HasScrollbarY: true,
 				})
 				p.SetRenderObject(node, box)
-				tree.SetOverlays(append(tree.Overlays(), box))
+				tree.SetTopLayer(append(tree.TopLayer(), box))
 				return node
 			}
 			addOverlay("back")
@@ -269,7 +267,7 @@ func TestHitTest_OverlayBeforeDocument(t *testing.T) {
 	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		Node: overlayBox, Size: layout.Size{Width: 10, Height: 10},
 	})
-	dl.pipeline.View.SetOverlays([]render.Object{overlayBox})
+	dl.pipeline.View.SetTopLayer([]render.Object{overlayBox})
 	clearFixtureLayout(dl.pipeline.View)
 
 	if got := dl.HitTest(7, 7); got != overlay {
@@ -310,7 +308,7 @@ func testLayoutPipeline(doc dom.Document, tree *render.RenderView) *benchPipelin
 func clearFixtureLayout(tree *render.RenderView) {
 	const flags = render.DirtyStyle | render.DirtyLayout
 	tree.ClearDirtyRecursive(flags)
-	for _, overlay := range tree.Overlays() {
+	for _, overlay := range tree.TopLayer() {
 		overlay.ClearDirtyRecursive(flags)
 	}
 }
@@ -503,7 +501,7 @@ func TestHitTest_SkippedOverlayFallsThroughToDocument(t *testing.T) {
 		layout.FragmentLink{Offset: layout.Pt(20, 0), Fragment: buttonFrag},
 	)
 	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, overlayFrag)
-	dl.pipeline.View.SetOverlays([]render.Object{overlayBox})
+	dl.pipeline.View.SetTopLayer([]render.Object{overlayBox})
 	clearFixtureLayout(dl.pipeline.View)
 
 	if got := dl.HitTest(5, 5); got != page {

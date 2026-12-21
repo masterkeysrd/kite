@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 // Overlay presents menu levels as overlays of one document. Every level is
@@ -111,16 +112,17 @@ func (s *overlaySurface) Hide() {
 
 // PopupOverlay holds a popup subtree on its owning document loop.
 type PopupOverlay struct {
-	holder *element.OverlayElement
+	holder *element.BoxElement
+	zIndex int
 	bounds geom.Rect
 }
 
 // NewPopupOverlay adopts face on the document loop without displaying it.
 func NewPopupOverlay(doc dom.Document, face dom.Element, z int) *PopupOverlay {
-	h := element.NewOverlay(doc)
-	h.SetConfig(element.OverlayConfig{ZIndex: z})
+	h := element.NewBox(doc)
 	h.AppendChild(face)
-	return &PopupOverlay{holder: h}
+
+	return &PopupOverlay{holder: h, zIndex: z}
 }
 
 // Show attaches or moves the overlay on the document loop. Zero size keeps
@@ -138,9 +140,11 @@ func (o *PopupOverlay) Show(r geom.Rect) {
 			OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden)
 	}
 	h.SetStyle(s)
+	doc := h.OwnerDocument()
 	if h.Parent() == nil {
-		h.OwnerDocument().AppendChild(h)
+		doc.AppendChild(h)
 	}
+	internaldom.AddTopLayer(doc, h, o.zIndex)
 }
 
 // Root returns the overlay's local paint root on the owning document loop.
@@ -150,7 +154,7 @@ func (o *PopupOverlay) Root() dom.Element { return o.holder }
 func (o *PopupOverlay) Hide() {
 	h := o.holder
 	if doc := h.OwnerDocument(); doc != nil {
-		doc.HideOverlay(h)
+		internaldom.RemoveTopLayer(doc, h)
 	}
 	if parent := h.Parent(); parent != nil {
 		parent.RemoveChild(h)

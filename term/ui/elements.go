@@ -112,9 +112,6 @@ var TH = newContainerTag[THProps](vdom.TH)
 // Br forces a line break inside inline content.
 var Br = newLeafTag[BrProps](vdom.Br)
 
-// Overlay renders a floating layer positioned against an anchor element.
-var Overlay = newContainerTag[OverlayProps](vdom.Overlay)
-
 // Dialog renders a full-viewport modal layer that traps keyboard focus.
 var Dialog = newContainerTag[DialogProps](vdom.Dialog)
 

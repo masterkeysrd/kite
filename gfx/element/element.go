@@ -382,8 +382,6 @@ func freshElement(doc dom.Document, source Element) Element {
 		return NewTextInput(doc, el.editor.CommittedValue())
 	case *TextAreaElement:
 		return NewTextArea(doc, el.editor.CommittedValue())
-	case *OverlayElement:
-		return NewOverlay(doc)
 	case *DialogElement:
 		return NewDialog(doc)
 	case *OrderedListElement:

@@ -18,7 +18,7 @@ func (e *Window) Record(overlay dom.Element, size geom.Size) *backend.DisplayLis
 	list := backend.NewDisplayList()
 	p := e.painter.Recorder(e.clock.Now())
 	if overlay != nil {
-		for _, root := range e.tree.Overlays() {
+		for _, root := range e.tree.TopLayer() {
 			if root.LogicalNode() == overlay && root.Fragment() != nil {
 				list.SetViewport(size, scale)
 				p.PaintOverlay(root, list)

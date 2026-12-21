@@ -58,17 +58,8 @@ func (q Queries) GetNodeByID(id string) dom.Element {
 		}
 		return nil
 	}
-	if el := visit(q.root); el != nil {
-		return el
-	}
-	if doc, ok := q.root.(dom.Document); ok {
-		for overlay := range doc.Overlays() {
-			if el := visit(overlay); el != nil {
-				return el
-			}
-		}
-	}
-	return nil
+
+	return visit(q.root)
 }
 
 // Lookup locates elements in the public tree.
@@ -128,11 +119,6 @@ func (q Queries) deepest(match func(string) bool) []dom.Element {
 		return true
 	}
 	visit(q.root)
-	if doc, ok := q.root.(dom.Document); ok {
-		for overlay := range doc.Overlays() {
-			visit(overlay)
-		}
-	}
 	return out
 }
 

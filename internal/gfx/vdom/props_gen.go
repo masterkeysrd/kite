@@ -7,7 +7,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -23,6 +22,7 @@ type ElementProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -35,6 +35,9 @@ type ElementProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -65,6 +68,7 @@ type ButtonProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -77,6 +81,9 @@ type ButtonProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -109,6 +116,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -121,6 +129,9 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -152,6 +163,7 @@ type TextInputProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -164,6 +176,9 @@ type TextInputProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -200,6 +215,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -212,93 +228,9 @@ func (p TextInputProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
-		Draggable:            p.Draggable,
-		OnPointerDown:        p.OnPointerDown,
-		OnPointerMove:        p.OnPointerMove,
-		OnPointerUp:          p.OnPointerUp,
-		OnPointerCancel:      p.OnPointerCancel,
-		OnPointerEnter:       p.OnPointerEnter,
-		OnPointerLeave:       p.OnPointerLeave,
-		OnPointerOver:        p.OnPointerOver,
-		OnPointerOut:         p.OnPointerOut,
-		OnGotPointerCapture:  p.OnGotPointerCapture,
-		OnLostPointerCapture: p.OnLostPointerCapture,
-		OnDragStart:          p.OnDragStart,
-		OnDrag:               p.OnDrag,
-		OnDragEnter:          p.OnDragEnter,
-		OnDragOver:           p.OnDragOver,
-		OnDragLeave:          p.OnDragLeave,
-		OnDrop:               p.OnDrop,
-		OnDragEnd:            p.OnDragEnd,
-	}
-}
-
-type OverlayProps struct {
-	Key                  string
-	ID                   string
-	Class                string
-	Role                 string
-	AccessibleLabel      string
-	Aria                 dom.AriaProps
-	Style                style.Style
-	Hidden               bool
-	Inert                bool
-	Disabled             bool
-	Ref                  kitex.RefSetter
-	OnClick              func(*event.MouseEvent)
-	OnKeyDown            func(*event.KeyEvent)
-	OnMouseDown          func(*event.MouseEvent)
-	OnMouseUp            func(*event.MouseEvent)
-	OnWheel              func(*event.WheelEvent)
-	OnFocus              func(*event.FocusEvent)
-	OnBlur               func(*event.FocusEvent)
-	OnBeforeInput        func(*event.InputEvent)
-	OnInput              func(*event.InputEvent)
-	OnScroll             func(*event.ScrollEvent)
-	Draggable            bool
-	OnPointerDown        func(*event.PointerEvent)
-	OnPointerMove        func(*event.PointerEvent)
-	OnPointerUp          func(*event.PointerEvent)
-	OnPointerCancel      func(*event.PointerEvent)
-	OnPointerEnter       func(*event.PointerEvent)
-	OnPointerLeave       func(*event.PointerEvent)
-	OnPointerOver        func(*event.PointerEvent)
-	OnPointerOut         func(*event.PointerEvent)
-	OnGotPointerCapture  func(*event.PointerEvent)
-	OnLostPointerCapture func(*event.PointerEvent)
-	OnDragStart          func(*event.DragEvent)
-	OnDrag               func(*event.DragEvent)
-	OnDragEnter          func(*event.DragEvent)
-	OnDragOver           func(*event.DragEvent)
-	OnDragLeave          func(*event.DragEvent)
-	OnDrop               func(*event.DragEvent)
-	OnDragEnd            func(*event.DragEvent)
-	Config               element.OverlayConfig
-}
-
-func (p OverlayProps) elementProps() ElementProps {
-	return ElementProps{
-		Key:                  p.Key,
-		ID:                   p.ID,
-		Class:                p.Class,
-		Role:                 p.Role,
-		AccessibleLabel:      p.AccessibleLabel,
-		Aria:                 p.Aria,
-		Style:                p.Style,
-		Hidden:               p.Hidden,
-		Inert:                p.Inert,
-		Disabled:             p.Disabled,
-		Ref:                  p.Ref,
-		OnClick:              p.OnClick,
-		OnKeyDown:            p.OnKeyDown,
-		OnMouseDown:          p.OnMouseDown,
-		OnMouseUp:            p.OnMouseUp,
-		OnWheel:              p.OnWheel,
-		OnFocus:              p.OnFocus,
-		OnBlur:               p.OnBlur,
-		OnBeforeInput:        p.OnBeforeInput,
-		OnInput:              p.OnInput,
-		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -330,6 +262,7 @@ type ImageProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -342,6 +275,9 @@ type ImageProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -374,6 +310,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -386,6 +323,9 @@ func (p ImageProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -417,6 +357,7 @@ type TableCellProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -429,6 +370,9 @@ type TableCellProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -462,6 +406,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -474,6 +419,9 @@ func (p TableCellProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -505,6 +453,7 @@ type LabelProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -517,6 +466,9 @@ type LabelProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -549,6 +501,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -561,6 +514,9 @@ func (p LabelProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -592,6 +548,7 @@ type CheckboxProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -604,6 +561,9 @@ type CheckboxProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -638,6 +598,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -650,6 +611,9 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -681,6 +645,7 @@ type RadioGroupProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -693,6 +658,9 @@ type RadioGroupProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -727,6 +695,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -739,6 +708,9 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -770,6 +742,7 @@ type RadioProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -782,6 +755,9 @@ type RadioProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -815,6 +791,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -827,6 +804,9 @@ func (p RadioProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -858,6 +838,7 @@ type ProgressProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -870,6 +851,9 @@ type ProgressProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -905,6 +889,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -917,6 +902,9 @@ func (p ProgressProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -948,6 +936,7 @@ type DialogProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -960,6 +949,9 @@ type DialogProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -978,8 +970,13 @@ type DialogProps struct {
 	OnDragLeave          func(*event.DragEvent)
 	OnDrop               func(*event.DragEvent)
 	OnDragEnd            func(*event.DragEvent)
+	Open                 bool
+	Modal                bool
+	ClosedBy             dom.DialogClosedBy
+	ReturnValue          string
 	ZIndex               int
-	OnCancel             func()
+	OnCancel             func(event.Event)
+	OnClose              func(event.Event)
 }
 
 func (p DialogProps) elementProps() ElementProps {
@@ -993,6 +990,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1005,6 +1003,9 @@ func (p DialogProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1036,6 +1037,7 @@ type TextAreaProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1048,6 +1050,9 @@ type TextAreaProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -1083,6 +1088,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1095,6 +1101,9 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1126,6 +1135,7 @@ type SelectProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1138,6 +1148,9 @@ type SelectProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -1173,6 +1186,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1185,6 +1199,9 @@ func (p SelectProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1216,6 +1233,7 @@ type OptionProps struct {
 	Style                style.Style
 	Hidden               bool
 	Inert                bool
+	Popover              dom.PopoverMode
 	Disabled             bool
 	Ref                  kitex.RefSetter
 	OnClick              func(*event.MouseEvent)
@@ -1228,6 +1246,9 @@ type OptionProps struct {
 	OnBeforeInput        func(*event.InputEvent)
 	OnInput              func(*event.InputEvent)
 	OnScroll             func(*event.ScrollEvent)
+	OnBeforeToggle       func(*event.ToggleEvent)
+	OnToggle             func(*event.ToggleEvent)
+	OnInvalid            func(event.Event)
 	Draggable            bool
 	OnPointerDown        func(*event.PointerEvent)
 	OnPointerMove        func(*event.PointerEvent)
@@ -1261,6 +1282,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1273,6 +1295,9 @@ func (p OptionProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,

@@ -37,7 +37,7 @@ func TestCloneAndImport(t *testing.T) {
 	}
 
 	source.Body().Append(group)
-	source.ShowOverlay(el, 1)
+	AddTopLayer(source, el, 1)
 	copyDoc, ok := source.CloneNode(true).(dom.Document)
 	if !ok || copyDoc.Body() == source.Body() || copyDoc.DocumentElement() != copyDoc.Body() {
 		t.Fatal("document body was not cloned independently")
@@ -45,7 +45,7 @@ func TestCloneAndImport(t *testing.T) {
 	if copyDoc.GetElementByID("entry") == nil || copyDoc.HasFocus() || copyDoc.Host() != nil {
 		t.Error("wrong cloned document state")
 	}
-	for range copyDoc.Overlays() {
+	for range TopLayer(copyDoc) {
 		t.Error("copied an active overlay")
 	}
 	if source.CloneNode(false).HasChildNodes() || target.ImportNode(source, true) != nil {

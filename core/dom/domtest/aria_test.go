@@ -17,8 +17,6 @@ type ariaDoc struct {
 
 func (d *ariaDoc) GetElementByID(id string) dom.Element { return d.byID[id] }
 
-func (d *ariaDoc) Overlays() iter.Seq[dom.Element] { return func(func(dom.Element) bool) {} }
-
 func (d *ariaDoc) ChildNodes() iter.Seq[dom.Node] {
 	var nodes []dom.Node
 	for _, id := range slices.Sorted(maps.Keys(d.byID)) {

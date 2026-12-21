@@ -79,7 +79,7 @@ func TestPipelinePhaseHooks(t *testing.T) {
 					{"push", func() { doc.PushScope(&dom.FocusScope{Root: root}) }},
 					{"pop", doc.PopScope},
 					{"scroll", func() { root.ScrollTo(0, 0) }},
-					{"overlay", func() { doc.ShowOverlay(root, 1) }},
+					{"overlay", func() { internaldom.AddTopLayer(doc, root, 1) }},
 					{"selection", func() { doc.Selection().RemoveAllRanges() }},
 				} {
 					if got := mutationPanic(tc.write); got != "kite: DOM mutation during "+phase {

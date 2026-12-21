@@ -123,7 +123,6 @@ func (d *DispatchState) releaseEntries(start int) {
 }
 
 // AppendEventPath appends the root-to-target nodes on the owning loop.
-// Overlays continue at the anchor instead of a layout parent.
 func AppendEventPath(path []dom.EventTarget, target dom.Node) []dom.EventTarget {
 	start := len(path)
 	for node := target; node != nil; node = eventParent(node, asBase(node)) {
@@ -143,16 +142,10 @@ func eventParent(node dom.Node, base *BaseNode) dom.Node {
 		if base.inUASubtree {
 			return base.outer
 		}
-		node = base.self
 	} else if parent := node.Parent(); parent != nil {
 		return parent
 	}
 
-	if overlay, ok := node.(dom.AnchoredOverlay); ok {
-		if anchor := overlay.Anchor(); anchor != nil {
-			return anchor
-		}
-	}
 	if base != nil {
 		if base.connected && base.kind != dom.KindDocument {
 			return base.ownerDocument

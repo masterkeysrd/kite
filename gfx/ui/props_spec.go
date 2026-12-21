@@ -5,7 +5,8 @@ package ui
 import (
 	"image"
 
-	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -27,12 +28,6 @@ type TextInputProps struct {
 	Password bool
 	// OnChange receives the updated text after an edit.
 	OnChange func(string)
-}
-
-// OverlayProps configures a [Overlay] element.
-type OverlayProps struct {
-	// Config sets the overlay anchor, placement, flipping, and stacking order.
-	Config element.OverlayConfig
 }
 
 // ImageProps configures a [Image] element.
@@ -108,11 +103,24 @@ type ProgressProps struct {
 // DialogProps configures a [Dialog] element. The fields before ZIndex are the
 // shared [ElementProps].
 type DialogProps struct {
-	// ZIndex is the dialog's stacking order among overlays. Zero means 1000.
+	// Open shows the dialog while true and closes it while false. A dialog
+	// is closed until Open is true. The prop is applied when it changes.
+	Open bool
+	// Modal opens the dialog in the top layer with the rest of the document
+	// inert. A non-modal dialog stays in the normal flow.
+	Modal bool
+	// ClosedBy picks which user actions close the dialog.
+	ClosedBy dom.DialogClosedBy
+	// ReturnValue is the dialog's return value, reported with close.
+	ReturnValue string
+	// ZIndex is the modal dialog's stacking order among overlays. Zero means
+	// 1000.
 	ZIndex int
-	// OnCancel runs when the user presses Escape or clicks the dimmed area
-	// around the content. The dialog stays open until you stop rendering it.
-	OnCancel func()
+	// OnCancel runs when the user asks to close the dialog, with Escape or a
+	// click on the backdrop. Preventing the event keeps the dialog open.
+	OnCancel func(event.Event)
+	// OnClose runs after the dialog closed. Set Open to false here.
+	OnClose func(event.Event)
 }
 
 // TextAreaProps configures a [TextArea] element. The fields before Value are

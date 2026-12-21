@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/mouse"
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	"github.com/masterkeysrd/kite/term"
@@ -461,10 +460,15 @@ func TestOverlaySelectionPaint(t *testing.T) {
 	overlayBox.Style(style.S().
 		Background(color.RGBA{R: 0, G: 0, B: 0, A: 255}))
 
-	overlay := element.Overlay(bgBox, overlayBox).
-		WithPlacement(geom.PlacementBottom).
-		WithZIndex(100)
-	doc.Body().AppendChild(overlay)
+	overlayBox.Style(style.S().
+		Display(style.DisplayInlineBlock).
+		Background(color.RGBA{R: 0, G: 0, B: 0, A: 255}).
+		PositionArea(style.PositionAreaBottomStart))
+	overlayBox.SetPopover(dom.PopoverManual)
+	doc.Body().AppendChild(overlayBox)
+	if err := overlayBox.ShowPopover(dom.PopoverOptions{Source: bgBox}); err != nil {
+		t.Fatalf("ShowPopover = %v", err)
+	}
 
 	env.Flush()
 

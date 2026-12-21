@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
+	"github.com/masterkeysrd/kite/internal/validity"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/rivo/uniseg"
 )
@@ -83,6 +84,8 @@ type InputElement struct {
 	// the shared geometry math; we keep a typed copy here for syncText.
 	uaInputDivEl *uaInputDiv
 
+	validityState
+
 	name             string
 	placeholder      string
 	placeholderStyle style.Style
@@ -156,6 +159,9 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 		inp,
 		elementStyles{Default: &defaultInputStyle, Intrinsic: &intrinsicInputStyle},
 	)
+
+	validity.Bind(&inp.validityState, inp, inp.validityControl)
+	validity.Watch(&inp.validityState)
 
 	// Initialise the shared text-control base.
 	inp.InitTextControlBase(inp, uaInnerDiv, buf, false /* single-line */, inp.syncText)

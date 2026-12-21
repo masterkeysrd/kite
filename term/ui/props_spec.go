@@ -4,7 +4,7 @@ package ui
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -127,22 +127,25 @@ type TDProps struct {
 	RowSpan int
 }
 
-// OverlayProps specifies attributes for Overlay elements.
-type OverlayProps struct {
-	// Anchor Reference element used to position the overlay.
-	Anchor dom.Element
-	// ZIndex Stacking order among overlays; higher values paint on top.
-	ZIndex int
-	// Placement Preferred side relative to Anchor.
-	Placement geom.Placement
-	// Flip Flips to the opposite side when the preferred placement overflows the viewport.
-	Flip bool
-}
-
 // DialogProps specifies attributes for Dialog elements.
 type DialogProps struct {
-	// ZIndex Stacking order in the document overlay list.
+	// Open Shows the dialog while true and closes it while false. A dialog
+	// is closed until Open is true. The prop is applied when it changes.
+	Open bool
+	// Modal Opens the dialog in the top layer with the rest of the document
+	// inert. A non-modal dialog stays in the normal flow.
+	Modal bool
+	// ClosedBy Picks which user actions close the dialog.
+	ClosedBy dom.DialogClosedBy
+	// ReturnValue The dialog's return value, reported with close.
+	ReturnValue string
+	// ZIndex Stacking order of the modal dialog among overlays. Zero means 1000.
 	ZIndex int
+	// OnCancel Runs when the user asks to close the dialog, with Escape or a
+	// click on the backdrop. Preventing the event keeps the dialog open.
+	OnCancel func(event.Event)
+	// OnClose Runs after the dialog closed. Set Open to false here.
+	OnClose func(event.Event)
 }
 
 // FormProps specifies attributes for Form elements.

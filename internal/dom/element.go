@@ -203,6 +203,10 @@ func (e *Element) SetAttribute(name, value string) {
 		return
 	}
 
+	if name == popoverAttribute {
+		e.popoverAttributeChanging(value, true)
+	}
+
 	watch := e.watchAttribute(name)
 	e.trackAttribute(name, true)
 	switch name {
@@ -225,6 +229,10 @@ func (e *Element) RemoveAttribute(name string) {
 	e.assertMutable()
 	if !e.HasAttribute(name) {
 		return
+	}
+
+	if name == popoverAttribute {
+		e.popoverAttributeChanging("", false)
 	}
 
 	watch := e.watchAttribute(name)

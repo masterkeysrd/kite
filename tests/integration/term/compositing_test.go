@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/blend"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -61,7 +62,7 @@ func TestCompositing_TranslucentOverlayAndOpacity(t *testing.T) {
 	overlay := element.Box(
 		style.S().Width(style.Cells(12)).Height(style.Cells(4)).Background(scrim),
 	)
-	env.Document().ShowOverlay(overlay, 10)
+	internaldom.AddTopLayer(env.Document(), overlay, 10)
 	env.Flush()
 
 	surface = env.Backend.LastFrame().Surface
@@ -145,7 +146,7 @@ func TestCompositing_BackdropFilterOverlay(t *testing.T) {
 					BackdropFilter(tc.bf).
 					Background(style.RGBA(0, 0, 0, 128)),
 			)
-			env.Document().ShowOverlay(overlay, 10)
+			internaldom.AddTopLayer(env.Document(), overlay, 10)
 			env.Flush()
 
 			surface := env.Backend.LastFrame().Surface
@@ -239,8 +240,8 @@ func TestCompositing_MixBlendModeAllModes(t *testing.T) {
 					MixBlendMode(mode),
 				"X",
 			)
-			env.Document().ShowOverlay(boxOverlay, 10)
-			env.Document().ShowOverlay(textOverlay, 20)
+			internaldom.AddTopLayer(env.Document(), boxOverlay, 10)
+			internaldom.AddTopLayer(env.Document(), textOverlay, 20)
 			env.Flush()
 
 			want := blend.BlendNRGBA(dstNRGBA, srcNRGBA, blend.Mode(mode))

@@ -165,7 +165,6 @@ func TestDispatchEventPath(t *testing.T) {
 	}{
 		{name: "plain", want: []string{"leaf", "host", "body", "document"}},
 		{name: "private", want: []string{"leaf", "root", "host", "body", "document"}},
-		{name: "overlay", want: []string{"leaf", "overlay", "host", "body", "document"}},
 		{name: "detached", want: []string{"leaf"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,9 +195,6 @@ func TestDispatchEventPath(t *testing.T) {
 				if host.FirstChild() != nil || len(slices.Collect(host.ChildNodes())) != 0 {
 					t.Fatal("private children exposed")
 				}
-			case "overlay":
-				overlay := element.NewOverlay(doc, leaf).WithAnchor(host)
-				watch(overlay, "overlay")
 			}
 
 			init := event.Init{Bubbles: true, Composed: true}

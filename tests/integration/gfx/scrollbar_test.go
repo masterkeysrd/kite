@@ -4,15 +4,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/gfx/backend"
-
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/mouse"
-
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 func TestScrolledPaddingHit(t *testing.T) {
@@ -709,7 +708,7 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 			Background(style.White))
 		env.Window.Body().AppendChild(box)
 		env.Flush()
-		env.Window.Document().ShowOverlay(popup, 10)
+		internaldom.AddTopLayer(env.Window.Document(), popup, 10)
 		env.Flush()
 
 		// Click covered region at (95, 70) -> blocked by overlay, box must not scroll.

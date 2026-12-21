@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 // FormElement implements the HTML <form> container element.
@@ -52,8 +53,40 @@ func (f *FormElement) Values() map[string]any {
 	return values
 }
 
-// Submit collects all FormControl values in f's subtree and dispatches EventSubmit.
-func (f *FormElement) Submit() { f.fire(event.NewSubmitEvent(f.Values())) }
+// validatables lists the validatable controls in f's subtree in tree order.
+func (f *FormElement) validatables() []dom.Validatable {
+	var controls []dom.Validatable
+	walkControls(f, func(c dom.FormControl) {
+		if v, ok := c.(dom.Validatable); ok {
+			controls = append(controls, v)
+		}
+	})
+
+	return controls
+}
+
+// CheckValidity fires "invalid" on every invalid descendant control and
+// reports whether all of them are valid.
+func (f *FormElement) CheckValidity() bool {
+	return validity.CheckAll(f.validatables(), false)
+}
+
+// ReportValidity behaves like CheckValidity, marks the controls as
+// user-interacted and focuses the first invalid control unless its "invalid"
+// event was prevented.
+func (f *FormElement) ReportValidity() bool {
+	return validity.CheckAll(f.validatables(), true)
+}
+
+// Submit dispatches EventSubmit with the values of all FormControls in f's
+// subtree. Unless f has the "novalidate" attribute, an invalid control
+// reports its problem and cancels the submission.
+func (f *FormElement) Submit() {
+	if !f.HasAttribute("novalidate") && !f.ReportValidity() {
+		return
+	}
+	f.fire(event.NewSubmitEvent(f.Values()))
+}
 
 // SetValues updates named descendant form controls from values.
 // Exact name matches take precedence, falling back to case-insensitive matches.
@@ -145,6 +178,7 @@ func (f *FormElement) Reset() {
 			}
 		}
 	})
+	validity.ClearInteraction(f.validatables())
 	for _, fn := range e.after {
 		fn()
 	}

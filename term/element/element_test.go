@@ -6,16 +6,15 @@ import (
 	"testing"
 	"time"
 
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/domtest"
-	"github.com/masterkeysrd/kite/internal/render"
-	tuicore "github.com/masterkeysrd/kite/internal/term"
-
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/domtest"
+	"github.com/masterkeysrd/kite/internal/render"
+	tuicore "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/headless"
 	"github.com/masterkeysrd/kite/term/element"
@@ -301,7 +300,7 @@ func TestLifecycleChildMutations(t *testing.T) {
 	t.Run("append during disconnect", func(t *testing.T) {
 		doc := term.NewDocument()
 		parent := element.Box()
-		child := element.Overlay(parent).WithID("late-overlay")
+		child := element.Dialog().WithID("late-dialog")
 		parent.OnDisconnect(func() {
 			parent.AppendChild(child)
 			if !child.IsConnected() || doc.GetElementByID(child.ID()) != child {
@@ -310,7 +309,8 @@ func TestLifecycleChildMutations(t *testing.T) {
 		})
 		doc.AppendChild(parent)
 		doc.RemoveChild(parent)
-		if child.IsConnected() || doc.GetElementByID(child.ID()) != nil || slices.Contains(slices.Collect(doc.Overlays()), dom.Element(child)) {
+		inLayer := slices.Contains(slices.Collect(internaldom.TopLayer(doc)), dom.Element(child))
+		if child.IsConnected() || doc.GetElementByID(child.ID()) != nil || inLayer {
 			t.Fatal("new child remains connected or registered after detach")
 		}
 	})
@@ -320,43 +320,35 @@ func TestTopLayerLifecycle(t *testing.T) {
 	env := termtest.New(t, termtest.Config{Width: 40, Height: 10})
 	defer env.Close()
 	doc := env.Document()
-	anchor := element.Box()
-	doc.AppendChild(anchor)
 	rootScope := doc.ActiveScope()
 	dialog := element.Dialog()
-	overlay := element.Overlay(anchor)
-	for _, el := range []dom.Element{dialog, overlay} {
-		t.Run(el.NodeName(), func(t *testing.T) {
-			var calls []string
-			check := func(phase string) {
-				calls = append(calls, phase)
-				if scope := doc.ActiveScope(); el == dialog && (scope == nil || scope.Root != dialog) {
-					t.Errorf("%s: dialog does not own the active focus scope", phase)
-				}
-				if !el.IsConnected() || !slices.Contains(slices.Collect(doc.Overlays()), el) {
-					t.Errorf("%s: element not connected and registered", phase)
-				}
-			}
-			connect := func() { check("connect") }
-			disconnect := func() { check("disconnect") }
-			switch el := el.(type) {
-			case *element.DialogElement:
-				el.OnConnect(connect).OnDisconnect(disconnect)
-			case *element.OverlayElement:
-				el.OnConnect(connect).OnDisconnect(disconnect)
-			}
-			doc.Body().AppendChild(el)
-			doc.Body().RemoveChild(el)
-			if el == dialog && doc.ActiveScope() != rootScope {
-				t.Error("root focus scope not restored after dialog removal")
-			}
-			if !slices.Equal(calls, []string{"connect", "disconnect"}) {
-				t.Fatalf("callbacks = %v", calls)
-			}
-			if slices.Contains(slices.Collect(doc.Overlays()), el) {
-				t.Fatal("element still registered after removal")
-			}
-		})
+
+	var calls []string
+	dialog.OnConnect(func() { calls = append(calls, "connect") })
+	dialog.OnDisconnect(func() { calls = append(calls, "disconnect") })
+
+	doc.Body().AppendChild(dialog)
+	if err := dialog.ShowModal(); err != nil {
+		t.Fatalf("ShowModal: %v", err)
+	}
+
+	if scope := doc.ActiveScope(); scope == nil || scope.Root != dialog {
+		t.Error("dialog does not own the active focus scope")
+	}
+	if !slices.Contains(slices.Collect(internaldom.TopLayer(doc)), dom.Element(dialog)) {
+		t.Error("modal dialog not registered in the top layer")
+	}
+
+	doc.Body().RemoveChild(dialog)
+
+	if doc.ActiveScope() != rootScope {
+		t.Error("root focus scope not restored after dialog removal")
+	}
+	if !slices.Equal(calls, []string{"connect", "disconnect"}) {
+		t.Fatalf("callbacks = %v", calls)
+	}
+	if slices.Contains(slices.Collect(internaldom.TopLayer(doc)), dom.Element(dialog)) {
+		t.Fatal("dialog still registered after removal")
 	}
 }
 
@@ -902,7 +894,6 @@ func TestDispatchEventPath(t *testing.T) {
 	}{
 		{name: "plain", want: []string{"leaf", "host", "body", "document"}},
 		{name: "private", want: []string{"leaf", "root", "host", "body", "document"}},
-		{name: "overlay", want: []string{"leaf", "overlay", "host", "body", "document"}},
 		{name: "detached", want: []string{"leaf"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -933,9 +924,6 @@ func TestDispatchEventPath(t *testing.T) {
 				if host.FirstChild() != nil || len(slices.Collect(host.ChildNodes())) != 0 {
 					t.Fatal("private children exposed")
 				}
-			case "overlay":
-				overlay := element.NewOverlay(doc, host, leaf)
-				watch(overlay, "overlay")
 			}
 
 			init := event.Init{Bubbles: true, Composed: true}

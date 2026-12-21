@@ -271,6 +271,7 @@ type Window struct {
 	sched         *engine.Scheduler
 	clipQueue     engine.ClipboardQueue
 	closeWatchers *engine.CloseWatcherManager
+	popovers      *engine.PopoverManager
 	focus         *focus.Manager
 	eventHost     dom.Host
 	steppedApp    event.EventTarget
@@ -567,6 +568,7 @@ func (e *Window) initPipeline() uint64 {
 		CanPruneSubtree:  e.painter.CanPruneHitTest,
 		ScrollOffset:     scrollOffset,
 		ScrollbarHitTest: scrollbarHitTest,
+		AnchorNames:      anchorNames,
 		DevicePixelRatio: e.ScaleFactor,
 		InvokeCallback:   e.loop.Invoke,
 		RequestFrame:     e.RequestFrame,
@@ -602,6 +604,10 @@ func (e *Window) initLoop(version uint64) {
 	e.loop.SetDone(e.stopReq)
 	e.realm = internaldom.HostRealm(e, e.loop.DispatchState, e.loop.ScheduleTimeout)
 	e.closeWatchers = engine.NewCloseWatcherManager(e.loop.AssertInTask)
+	e.popovers = engine.NewPopoverManager(engine.PopoverConfig{
+		AssertInTask: e.loop.AssertInTask,
+		PostMacro:    e.PostMacro,
+	})
 	clipboardTarget := e.NewEventTarget()
 	e.options.Platform = e.options.Platform.bindClipboard(
 		e.sched,
@@ -1150,7 +1156,7 @@ func (e *Window) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 	}
 	nodeOrder := e.doc.PreorderOrders()
 	source := render.NewSelectionSource(sel, nodeOrder)
-	overlays := tree.Overlays()
+	overlays := tree.TopLayer()
 	ovSels := make([]render.OverlaySelection, len(overlays))
 	for i, ov := range overlays {
 		el, _ := ov.LogicalNode().(dom.Element)
@@ -1382,4 +1388,16 @@ func (e *Window) StartProfiling() {
 
 func (e *Window) StopProfiling() *trace.Tracer {
 	return e.pipeline.Tracer.Swap(nil)
+}
+
+// anchorNames reports the CSS anchor-name and position-anchor of ro.
+func anchorNames(ro render.Object) (anchorName, positionAnchor string) {
+	c, _ := ro.Computed().(*style.Computed)
+	if c == nil || !c.Anchor.IsSet() {
+		return "", ""
+	}
+
+	data := c.Anchor.Value()
+
+	return data.AnchorName, data.PositionAnchor
 }

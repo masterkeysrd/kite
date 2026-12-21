@@ -5,7 +5,6 @@ package vdom
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -20,6 +19,7 @@ type ElementProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -55,6 +55,9 @@ type ElementProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -111,6 +114,7 @@ type CanvasProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -146,6 +150,9 @@ type CanvasProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -206,6 +213,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -241,6 +249,9 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -298,6 +309,7 @@ type LabelProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -333,6 +345,9 @@ type LabelProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -391,6 +406,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -426,6 +442,9 @@ func (p LabelProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -483,6 +502,7 @@ type ButtonProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -518,6 +538,9 @@ type ButtonProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -578,6 +601,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -613,6 +637,9 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -670,6 +697,7 @@ type CheckboxProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -705,6 +733,9 @@ type CheckboxProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -767,6 +798,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -802,6 +834,9 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -859,6 +894,7 @@ type RadioGroupProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -894,6 +930,9 @@ type RadioGroupProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -953,6 +992,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -988,6 +1028,9 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1045,6 +1088,7 @@ type RadioProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1080,6 +1124,9 @@ type RadioProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -1141,6 +1188,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1176,6 +1224,9 @@ func (p RadioProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1233,6 +1284,7 @@ type SelectProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1268,6 +1320,9 @@ type SelectProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -1328,6 +1383,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1363,6 +1419,9 @@ func (p SelectProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1420,6 +1479,7 @@ type OptionProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1455,6 +1515,9 @@ type OptionProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -1514,6 +1577,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1549,6 +1613,9 @@ func (p OptionProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1606,6 +1673,7 @@ type InputProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1641,6 +1709,9 @@ type InputProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -1705,6 +1776,7 @@ func (p InputProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1740,6 +1812,9 @@ func (p InputProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1797,6 +1872,7 @@ type TextAreaProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -1832,6 +1908,9 @@ type TextAreaProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -1894,6 +1973,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1929,6 +2009,9 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1986,6 +2069,7 @@ type TDProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2021,6 +2105,9 @@ type TDProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -2080,6 +2167,7 @@ func (p TDProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2115,194 +2203,9 @@ func (p TDProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
-		OnSelectionChange:           p.OnSelectionChange,
-		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
-		OnPaste:                     p.OnPaste,
-		OnPasteCapture:              p.OnPasteCapture,
-		OnCopy:                      p.OnCopy,
-		OnCopyCapture:               p.OnCopyCapture,
-		OnCut:                       p.OnCut,
-		OnCutCapture:                p.OnCutCapture,
-		OnMouseEnter:                p.OnMouseEnter,
-		OnMouseLeave:                p.OnMouseLeave,
-		OnMouseOver:                 p.OnMouseOver,
-		OnMouseOverCapture:          p.OnMouseOverCapture,
-		OnMouseOut:                  p.OnMouseOut,
-		OnMouseOutCapture:           p.OnMouseOutCapture,
-		Draggable:                   p.Draggable,
-		OnPointerDown:               p.OnPointerDown,
-		OnPointerDownCapture:        p.OnPointerDownCapture,
-		OnPointerMove:               p.OnPointerMove,
-		OnPointerMoveCapture:        p.OnPointerMoveCapture,
-		OnPointerUp:                 p.OnPointerUp,
-		OnPointerUpCapture:          p.OnPointerUpCapture,
-		OnPointerCancel:             p.OnPointerCancel,
-		OnPointerCancelCapture:      p.OnPointerCancelCapture,
-		OnPointerEnter:              p.OnPointerEnter,
-		OnPointerLeave:              p.OnPointerLeave,
-		OnPointerOver:               p.OnPointerOver,
-		OnPointerOverCapture:        p.OnPointerOverCapture,
-		OnPointerOut:                p.OnPointerOut,
-		OnPointerOutCapture:         p.OnPointerOutCapture,
-		OnGotPointerCapture:         p.OnGotPointerCapture,
-		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
-		OnLostPointerCapture:        p.OnLostPointerCapture,
-		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
-		OnDragStart:                 p.OnDragStart,
-		OnDragStartCapture:          p.OnDragStartCapture,
-		OnDragEnter:                 p.OnDragEnter,
-		OnDragEnterCapture:          p.OnDragEnterCapture,
-		OnDragOver:                  p.OnDragOver,
-		OnDragOverCapture:           p.OnDragOverCapture,
-		OnDragLeave:                 p.OnDragLeave,
-		OnDragLeaveCapture:          p.OnDragLeaveCapture,
-		OnDrop:                      p.OnDrop,
-		OnDropCapture:               p.OnDropCapture,
-		OnDragEnd:                   p.OnDragEnd,
-		OnDragEndCapture:            p.OnDragEndCapture,
-		Ref:                         p.Ref,
-	}
-}
-
-type OverlayProps struct {
-	Key                         string
-	ID                          string
-	Class                       string
-	Aria                        dom.AriaProps
-	Style                       style.Style
-	Hidden                      bool
-	Inert                       bool
-	Disabled                    bool
-	CursorNavigable             bool
-	Attributes                  map[string]string
-	OnKeyDown                   func(*event.KeyEvent)
-	OnKeyDownCapture            func(*event.KeyEvent)
-	OnKeyUp                     func(*event.KeyEvent)
-	OnKeyUpCapture              func(*event.KeyEvent)
-	OnMouseDown                 func(*event.MouseEvent)
-	OnMouseDownCapture          func(*event.MouseEvent)
-	OnMouseUp                   func(*event.MouseEvent)
-	OnMouseUpCapture            func(*event.MouseEvent)
-	OnMouseMove                 func(*event.MouseEvent)
-	OnMouseMoveCapture          func(*event.MouseEvent)
-	OnClick                     func(*event.MouseEvent)
-	OnClickCapture              func(*event.MouseEvent)
-	OnDrag                      func(*event.DragEvent)
-	OnDragCapture               func(*event.DragEvent)
-	OnWheel                     func(*event.WheelEvent)
-	OnWheelCapture              func(*event.WheelEvent)
-	OnFocus                     func(*event.FocusEvent)
-	OnFocusCapture              func(*event.FocusEvent)
-	OnBlur                      func(*event.FocusEvent)
-	OnBlurCapture               func(*event.FocusEvent)
-	OnFocusIn                   func(*event.FocusEvent)
-	OnFocusInCapture            func(*event.FocusEvent)
-	OnFocusOut                  func(*event.FocusEvent)
-	OnFocusOutCapture           func(*event.FocusEvent)
-	OnChange                    func(*event.ChangeEvent)
-	OnChangeCapture             func(*event.ChangeEvent)
-	OnBeforeInput               func(*event.InputEvent)
-	OnBeforeInputCapture        func(*event.InputEvent)
-	OnInput                     func(*event.InputEvent)
-	OnInputCapture              func(*event.InputEvent)
-	OnScroll                    func(*event.ScrollEvent)
-	OnScrollCapture             func(*event.ScrollEvent)
-	OnSelectionChange           func(*event.SelectionChangeEvent)
-	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
-	OnPaste                     func(*event.ClipboardEvent)
-	OnPasteCapture              func(*event.ClipboardEvent)
-	OnCopy                      func(*event.ClipboardEvent)
-	OnCopyCapture               func(*event.ClipboardEvent)
-	OnCut                       func(*event.ClipboardEvent)
-	OnCutCapture                func(*event.ClipboardEvent)
-	OnMouseEnter                func(*event.MouseEvent)
-	OnMouseLeave                func(*event.MouseEvent)
-	OnMouseOver                 func(*event.MouseEvent)
-	OnMouseOverCapture          func(*event.MouseEvent)
-	OnMouseOut                  func(*event.MouseEvent)
-	OnMouseOutCapture           func(*event.MouseEvent)
-	Draggable                   bool
-	OnPointerDown               func(*event.PointerEvent)
-	OnPointerDownCapture        func(*event.PointerEvent)
-	OnPointerMove               func(*event.PointerEvent)
-	OnPointerMoveCapture        func(*event.PointerEvent)
-	OnPointerUp                 func(*event.PointerEvent)
-	OnPointerUpCapture          func(*event.PointerEvent)
-	OnPointerCancel             func(*event.PointerEvent)
-	OnPointerCancelCapture      func(*event.PointerEvent)
-	OnPointerEnter              func(*event.PointerEvent)
-	OnPointerLeave              func(*event.PointerEvent)
-	OnPointerOver               func(*event.PointerEvent)
-	OnPointerOverCapture        func(*event.PointerEvent)
-	OnPointerOut                func(*event.PointerEvent)
-	OnPointerOutCapture         func(*event.PointerEvent)
-	OnGotPointerCapture         func(*event.PointerEvent)
-	OnGotPointerCaptureCapture  func(*event.PointerEvent)
-	OnLostPointerCapture        func(*event.PointerEvent)
-	OnLostPointerCaptureCapture func(*event.PointerEvent)
-	OnDragStart                 func(*event.DragEvent)
-	OnDragStartCapture          func(*event.DragEvent)
-	OnDragEnter                 func(*event.DragEvent)
-	OnDragEnterCapture          func(*event.DragEvent)
-	OnDragOver                  func(*event.DragEvent)
-	OnDragOverCapture           func(*event.DragEvent)
-	OnDragLeave                 func(*event.DragEvent)
-	OnDragLeaveCapture          func(*event.DragEvent)
-	OnDrop                      func(*event.DragEvent)
-	OnDropCapture               func(*event.DragEvent)
-	OnDragEnd                   func(*event.DragEvent)
-	OnDragEndCapture            func(*event.DragEvent)
-	Ref                         kitex.RefSetter
-	Anchor                      dom.Element
-	ZIndex                      int
-	Placement                   geom.Placement
-	Flip                        bool
-}
-
-func (p OverlayProps) elementProps() ElementProps {
-	return ElementProps{
-		Key:                         p.Key,
-		ID:                          p.ID,
-		Class:                       p.Class,
-		Aria:                        p.Aria,
-		Style:                       p.Style,
-		Hidden:                      p.Hidden,
-		Inert:                       p.Inert,
-		Disabled:                    p.Disabled,
-		CursorNavigable:             p.CursorNavigable,
-		Attributes:                  p.Attributes,
-		OnKeyDown:                   p.OnKeyDown,
-		OnKeyDownCapture:            p.OnKeyDownCapture,
-		OnKeyUp:                     p.OnKeyUp,
-		OnKeyUpCapture:              p.OnKeyUpCapture,
-		OnMouseDown:                 p.OnMouseDown,
-		OnMouseDownCapture:          p.OnMouseDownCapture,
-		OnMouseUp:                   p.OnMouseUp,
-		OnMouseUpCapture:            p.OnMouseUpCapture,
-		OnMouseMove:                 p.OnMouseMove,
-		OnMouseMoveCapture:          p.OnMouseMoveCapture,
-		OnClick:                     p.OnClick,
-		OnClickCapture:              p.OnClickCapture,
-		OnDrag:                      p.OnDrag,
-		OnDragCapture:               p.OnDragCapture,
-		OnWheel:                     p.OnWheel,
-		OnWheelCapture:              p.OnWheelCapture,
-		OnFocus:                     p.OnFocus,
-		OnFocusCapture:              p.OnFocusCapture,
-		OnBlur:                      p.OnBlur,
-		OnBlurCapture:               p.OnBlurCapture,
-		OnFocusIn:                   p.OnFocusIn,
-		OnFocusInCapture:            p.OnFocusInCapture,
-		OnFocusOut:                  p.OnFocusOut,
-		OnFocusOutCapture:           p.OnFocusOutCapture,
-		OnChange:                    p.OnChange,
-		OnChangeCapture:             p.OnChangeCapture,
-		OnBeforeInput:               p.OnBeforeInput,
-		OnBeforeInputCapture:        p.OnBeforeInputCapture,
-		OnInput:                     p.OnInput,
-		OnInputCapture:              p.OnInputCapture,
-		OnScroll:                    p.OnScroll,
-		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2360,6 +2263,7 @@ type DialogProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2395,6 +2299,9 @@ type DialogProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -2441,7 +2348,13 @@ type DialogProps struct {
 	OnDragEnd                   func(*event.DragEvent)
 	OnDragEndCapture            func(*event.DragEvent)
 	Ref                         kitex.RefSetter
+	Open                        bool
+	Modal                       bool
+	ClosedBy                    dom.DialogClosedBy
+	ReturnValue                 string
 	ZIndex                      int
+	OnCancel                    func(event.Event)
+	OnClose                     func(event.Event)
 }
 
 func (p DialogProps) elementProps() ElementProps {
@@ -2453,6 +2366,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2488,6 +2402,9 @@ func (p DialogProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2545,6 +2462,7 @@ type FormProps struct {
 	Style                       style.Style
 	Hidden                      bool
 	Inert                       bool
+	Popover                     dom.PopoverMode
 	Disabled                    bool
 	CursorNavigable             bool
 	Attributes                  map[string]string
@@ -2580,6 +2498,9 @@ type FormProps struct {
 	OnInputCapture              func(*event.InputEvent)
 	OnScroll                    func(*event.ScrollEvent)
 	OnScrollCapture             func(*event.ScrollEvent)
+	OnBeforeToggle              func(*event.ToggleEvent)
+	OnToggle                    func(*event.ToggleEvent)
+	OnInvalid                   func(event.Event)
 	OnSelectionChange           func(*event.SelectionChangeEvent)
 	OnSelectionChangeCapture    func(*event.SelectionChangeEvent)
 	OnPaste                     func(*event.ClipboardEvent)
@@ -2638,6 +2559,7 @@ func (p FormProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2673,6 +2595,9 @@ func (p FormProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,

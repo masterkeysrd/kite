@@ -27,6 +27,9 @@ type ElementProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -97,6 +100,14 @@ type ElementProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -267,6 +278,5 @@ func (p *OptionProps) fields() *vdom.OptionProps         { return (*vdom.OptionP
 func (p *InputProps) fields() *vdom.InputProps           { return (*vdom.InputProps)(p) }
 func (p *TextAreaProps) fields() *vdom.TextAreaProps     { return (*vdom.TextAreaProps)(p) }
 func (p *TDProps) fields() *vdom.TDProps                 { return (*vdom.TDProps)(p) }
-func (p *OverlayProps) fields() *vdom.OverlayProps       { return (*vdom.OverlayProps)(p) }
 func (p *DialogProps) fields() *vdom.DialogProps         { return (*vdom.DialogProps)(p) }
 func (p *FormProps) fields() *vdom.FormProps             { return (*vdom.FormProps)(p) }

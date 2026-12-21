@@ -10,6 +10,7 @@ import (
 	g "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	s "github.com/masterkeysrd/kite/term/element"
 	tstyle "github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -59,8 +60,8 @@ func TestUserRejectsCoveredTarget(t *testing.T) {
 	doc.Body().AppendChild(btn)
 	env.Flush()
 	domtest.Expect(t, btn).ToBeVisible()
-	cover := g.NewOverlay(doc, g.Box().Style(style.S().Width(style.Px(500)).Height(style.Px(300))))
-	doc.ShowOverlay(cover, 1)
+	cover := g.NewBox(doc, g.Box().Style(style.S().Width(style.Px(500)).Height(style.Px(300))))
+	internaldom.AddTopLayer(doc, cover, 1)
 	env.Flush()
 	spy := domtest.SpyEvents(t, btn, event.EventClick)
 	if err := env.User().TryClick(btn); err == nil {

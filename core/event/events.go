@@ -157,6 +157,11 @@ const (
 
 	// EventSubmit bubbles when a form requests submission.
 	EventSubmit EventType = "submit"
+
+	// EventInvalid fires without bubbling on a control that fails its
+	// constraints during CheckValidity or ReportValidity. PreventDefault stops
+	// ReportValidity from moving focus to the control.
+	EventInvalid EventType = "invalid"
 )
 
 // KeyLocation identifies a keyboard section under UI Events.

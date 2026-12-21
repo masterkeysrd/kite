@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 // RadioGroupElement manages a set of RadioElements and ensures only one is selected at a time.
@@ -144,8 +145,10 @@ type RadioElement struct {
 	uncheckedGlyph string
 	checkedGlyph   string
 	uaText         dom.TextNode
-	disabled       bool
-	name           string
+	validityState
+
+	disabled bool
+	name     string
 }
 
 var (
@@ -166,6 +169,9 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 		Default:   &userSelectNoneStyle,
 		Intrinsic: &displayInlineBlockStyle,
 	})
+
+	validity.Bind(&r.validityState, r, r.validityControl)
+	validity.Watch(&r.validityState, event.EventClick)
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	r.uaText = doc.CreateTextNode("")

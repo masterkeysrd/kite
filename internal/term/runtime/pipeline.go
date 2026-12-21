@@ -88,9 +88,8 @@ func (p *terminalPainter) Paint(root *render.RenderView, canvas *paint.Canvas) {
 	e.paintEngine.HighlightTarget = e.RenderObject(e.HighlightedNode())
 	e.paintEngine.HoveredScrollbar = e.scrollbars.HoveredTarget(e.RenderObject)
 	e.paintEngine.ActiveScrollbar = e.scrollbars.ActiveTarget(e.RenderObject)
-	e.paintEngine.PaintFragment(ctx, root.Fragment(), e.inlineRootOffset(), canvas)
-	for _, overlay := range root.Overlays() {
-		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), canvas)
+	for _, layer := range root.Layers() {
+		e.paintEngine.PaintFragment(ctx, layer.Fragment(), layer.Offset(), canvas)
 	}
 	e.paintEngine.PaintDragGhost(ctx, root, canvas)
 	e.paintEngine.ResolveBorders(ctx, canvas)

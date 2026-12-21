@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/domtest"
+	"github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/element"
@@ -18,7 +19,9 @@ import (
 
 func TestSelect_OpenDropdown(t *testing.T) {
 	doc := term.NewDocument()
-	domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Popovers = engine.NewPopoverManager(engine.PopoverConfig{})
+	host.BindFocus()
 
 	s := element.NewSelect(doc,
 		element.Option("Option 1", "opt1"),
@@ -44,7 +47,7 @@ func TestSelect_OpenDropdown(t *testing.T) {
 
 	// Verify overlay is added to document
 	foundOverlay := false
-	for range doc.Overlays() {
+	for range internaldom.TopLayer(doc) {
 		foundOverlay = true
 		break
 	}
@@ -60,7 +63,9 @@ func TestSelect_OpenDropdown(t *testing.T) {
 
 func TestSelect_KeyboardSelection(t *testing.T) {
 	doc := term.NewDocument()
-	fm := domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Popovers = engine.NewPopoverManager(engine.PopoverConfig{})
+	fm := host.BindFocus()
 
 	s := element.NewSelect(doc,
 		element.Option("Option 1", "opt1"),
@@ -331,7 +336,9 @@ func findUAButton(el element.Element) *element.ButtonElement {
 
 func TestSelect_UserChoiceFiresInputBeforeChange(t *testing.T) {
 	doc := term.NewDocument()
-	fm := domtest.NewStandaloneHost(doc, nil, nil).BindFocus()
+	host := domtest.NewStandaloneHost(doc, nil, nil)
+	host.Popovers = engine.NewPopoverManager(engine.PopoverConfig{})
+	fm := host.BindFocus()
 	s := element.NewSelect(doc,
 		element.Option("Option 1", "opt1"),
 		element.Option("Option 2", "opt2"),

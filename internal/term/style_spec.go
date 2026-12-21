@@ -5,6 +5,7 @@ import (
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
+	"github.com/masterkeysrd/kite/internal/validity"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -169,6 +170,10 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 		}
 	}
 
+	if internaldom.IsClosedPopover(n) || internaldom.IsClosedDialog(n) {
+		c.Display = style.DisplayNone
+	}
+
 	return c
 }
 
@@ -266,9 +271,41 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecO
 	if isIndeterminateNode(n) || (outer != nil && isIndeterminateNode(outer)) {
 		ps |= style.PseudoIndeterminate
 	}
+	if internaldom.IsPopoverNodeOpen(n) {
+		ps |= style.PseudoPopoverOpen | style.PseudoOpen
+	}
+	if internaldom.IsOpenDialog(n) {
+		ps |= style.PseudoOpen
+	}
+	if internaldom.IsModalDialog(n) {
+		ps |= style.PseudoModal
+	}
+	ps |= validityPseudo(n, outer)
 
 	if opts.ForcedPseudo != nil {
 		ps |= opts.ForcedPseudo(n)
+	}
+
+	return ps
+}
+
+// validityPseudo derives :valid, :invalid and :user-invalid for n, or for the
+// control that hosts it.
+func validityPseudo(n, outer dom.Node) style.PseudoState {
+	valid, invalid, userInvalid := validity.Flags(n)
+	if outer != nil && !valid && !invalid {
+		valid, invalid, userInvalid = validity.Flags(outer)
+	}
+
+	var ps style.PseudoState
+	if valid {
+		ps |= style.PseudoValid
+	}
+	if invalid {
+		ps |= style.PseudoInvalid
+	}
+	if userInvalid {
+		ps |= style.PseudoUserInvalid
 	}
 
 	return ps

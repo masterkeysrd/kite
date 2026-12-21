@@ -2,6 +2,7 @@ package vdom
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 )
 
@@ -165,13 +166,28 @@ func ApplyProgress(n dom.Node, old, p *ProgressProps) {
 
 func NewDialog(doc dom.Document, _ *DialogProps) dom.Node { return element.NewDialog(doc) }
 
-func ApplyDialog(n dom.Node, _, p *DialogProps) {
+func ApplyDialog(n dom.Node, old, p *DialogProps) {
 	el := n.(*element.DialogElement)
 	applyAs(el, p.elementProps(), "dialog")
+
 	if p.ZIndex > 0 {
 		el.SetZIndex(p.ZIndex)
 	}
-	el.OnCancel(p.OnCancel)
+
+	if old == nil || old.ClosedBy != p.ClosedBy {
+		el.SetClosedBy(p.ClosedBy)
+	}
+
+	if old == nil || old.ReturnValue != p.ReturnValue {
+		el.SetReturnValue(p.ReturnValue)
+	}
+
+	listen(el, event.EventCancel, p.OnCancel)
+	listen(el, event.EventClose, p.OnClose)
+
+	if old == nil || old.Open != p.Open || old.Modal != p.Modal {
+		el.SetPresented(p.Open, p.Modal)
+	}
 }
 
 func NewTextArea(doc dom.Document, p *TextAreaProps) dom.Node {

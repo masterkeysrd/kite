@@ -57,6 +57,9 @@ func updateElementBase(el element.Element, old, new *ElementProps) {
 	if old.Inert != new.Inert {
 		el.SetInert(new.Inert)
 	}
+	if old.Popover != new.Popover {
+		el.SetPopover(new.Popover)
+	}
 	if old.Disabled != new.Disabled {
 		if dis, ok := el.(dom.Disableable); ok {
 			dis.SetDisabled(new.Disabled)
@@ -120,6 +123,9 @@ func updateListeners(el dom.Element, old, new *ElementProps) {
 	listen(el, event.EventInput, old.OnInput, new.OnInput)
 	capture(el, event.EventInput, old.OnInputCapture, new.OnInputCapture)
 	listen(el, event.EventScroll, old.OnScroll, new.OnScroll)
+	listen(el, event.EventBeforeToggle, old.OnBeforeToggle, new.OnBeforeToggle)
+	listen(el, event.EventToggle, old.OnToggle, new.OnToggle)
+	listen(el, event.EventInvalid, old.OnInvalid, new.OnInvalid)
 	capture(el, event.EventScroll, old.OnScrollCapture, new.OnScrollCapture)
 	listen(el, event.EventSelectionChange, old.OnSelectionChange, new.OnSelectionChange)
 	capture(el, event.EventSelectionChange,

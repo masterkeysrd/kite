@@ -35,6 +35,9 @@ type ElementProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -59,6 +62,14 @@ type ElementProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -245,13 +256,6 @@ var TextInput = registerContainer("textinput", vdom.NewTextInput, vdom.ApplyText
 	},
 )
 
-// Overlay creates a container that can be positioned relative to an anchor element.
-var Overlay = registerContainer("overlay", vdom.NewOverlay, vdom.ApplyOverlay,
-	func(p *OverlayProps) *vdom.OverlayProps {
-		return (*vdom.OverlayProps)(p)
-	},
-)
-
 // Image displays the source supplied in [ImageProps].
 var Image = registerContainer("image", vdom.NewImage, vdom.ApplyImage,
 	func(p *ImageProps) *vdom.ImageProps {
@@ -294,7 +298,8 @@ var Progress = registerContainer("progress", vdom.NewProgress, vdom.ApplyProgres
 	func(p *ProgressProps) *vdom.ProgressProps { return (*vdom.ProgressProps)(p) },
 )
 
-// Dialog is a modal layer that centers its child and traps focus.
+// Dialog is an HTML dialog. It is closed until Open is true, and a modal
+// dialog centers its children, traps focus and makes the rest inert.
 var Dialog = registerContainer("dialog", vdom.NewDialog, vdom.ApplyDialog,
 	func(p *DialogProps) *vdom.DialogProps { return (*vdom.DialogProps)(p) },
 )

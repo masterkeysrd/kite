@@ -259,8 +259,8 @@ func TestRenderView_DragGhostIsPaintOnly(t *testing.T) {
 		t.Error("setting the ghost must not mark DirtyLayout")
 	}
 
-	if len(view.Overlays()) != 0 {
-		t.Error("the ghost must not join the overlay list")
+	if len(view.TopLayer()) != 0 {
+		t.Error("the ghost must not join the top layer")
 	}
 }
 

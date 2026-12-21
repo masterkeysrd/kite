@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -403,7 +404,7 @@ func TestTerm_ScrollbarOverlayBlocksUnderlyingHit(t *testing.T) {
 	env.Mount(box)
 
 	overlay := element.Box().Style(style.S().Width(style.Cells(20)).Height(style.Cells(10)))
-	env.Document().ShowOverlay(overlay, 10)
+	internaldom.AddTopLayer(env.Document(), overlay, 10)
 	env.Flush()
 
 	// Clicking where the underlying track sits must not scroll the covered box.

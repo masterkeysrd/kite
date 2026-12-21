@@ -41,8 +41,10 @@ type StandaloneHost struct {
 	Selectable   func(dom.Node) bool
 	Changes      internaldom.Changes
 	Capture      internaldom.PointerCapture
-	Public       dom.Host
-	Unavailable  bool
+	// Popovers backs the popover API. Without it popovers never show.
+	Popovers    internaldom.Popovers
+	Public      dom.Host
+	Unavailable bool
 	// ResizeObservers backs NewResizeObserver. Without it the observers are inert.
 	ResizeObservers func(dom.ResizeObserverCallback) dom.ResizeObserver
 	// announcements records AriaNotify calls for tests.
@@ -236,6 +238,57 @@ func (h *StandaloneHost) HasPointerCapture(el dom.Element, pointerID int32) bool
 func (h *StandaloneHost) PointerCaptureLeaving(subtree dom.Node) {
 	if h.Capture != nil {
 		h.Capture.PointerCaptureLeaving(subtree)
+	}
+}
+
+// ShowPopover forwards to Popovers, or reports an unsupported host.
+func (h *StandaloneHost) ShowPopover(el dom.Element, opts dom.PopoverOptions) error {
+	if h.Popovers == nil {
+		return fmt.Errorf("showPopover: host has no popovers: %w", dom.NotSupportedError)
+	}
+
+	return h.Popovers.ShowPopover(el, opts)
+}
+
+// HidePopover forwards to Popovers and does nothing without it.
+func (h *StandaloneHost) HidePopover(el dom.Element) error {
+	if h.Popovers == nil {
+		return nil
+	}
+
+	return h.Popovers.HidePopover(el)
+}
+
+// TogglePopover forwards to Popovers, or reports an unsupported host.
+func (h *StandaloneHost) TogglePopover(
+	el dom.Element,
+	opts dom.TogglePopoverOptions,
+) (bool, error) {
+	if h.Popovers == nil {
+		return false, fmt.Errorf("togglePopover: host has no popovers: %w", dom.NotSupportedError)
+	}
+
+	return h.Popovers.TogglePopover(el, opts)
+}
+
+// IsPopoverOpen is false unless Popovers is installed.
+func (h *StandaloneHost) IsPopoverOpen(el dom.Element) bool {
+	return h.Popovers != nil && h.Popovers.IsPopoverOpen(el)
+}
+
+// PopoverSource is nil unless Popovers is installed.
+func (h *StandaloneHost) PopoverSource(el dom.Element) dom.Element {
+	if h.Popovers == nil {
+		return nil
+	}
+
+	return h.Popovers.PopoverSource(el)
+}
+
+// PopoverLeaving forwards to Popovers when installed.
+func (h *StandaloneHost) PopoverLeaving(subtree dom.Node) {
+	if h.Popovers != nil {
+		h.Popovers.PopoverLeaving(subtree)
 	}
 }
 

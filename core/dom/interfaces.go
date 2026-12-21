@@ -55,19 +55,6 @@ func (k Kind) String() string {
 	}
 }
 
-// AnchoredOverlay describes placement relative to a node on the document loop.
-type AnchoredOverlay interface {
-	Node
-	// Anchor returns the reference node, or nil, on the document loop.
-	Anchor() Node
-	// Placement returns the preferred position on the document loop.
-	Placement() geom.Placement
-	// Flip reports whether placement may change sides on the document loop.
-	Flip() bool
-	// ZIndex returns the stacking order on the document loop.
-	ZIndex() int
-}
-
 // Host presents one document and receives its events on the host loop.
 type Host interface {
 	EventTarget
@@ -299,6 +286,32 @@ type Element interface {
 	// SetInert adds or removes the inert attribute on the document loop.
 	SetInert(inert bool)
 
+	// Popover reflects the popover attribute on the document loop. An absent
+	// attribute is [PopoverNone]; "" and "auto" (ignoring ASCII case) are
+	// [PopoverAuto]; "manual" and any other value are [PopoverManual].
+	Popover() PopoverMode
+
+	// SetPopover sets the popover attribute to "auto" or "manual", or
+	// removes it for [PopoverNone], on the document loop. Changing the mode
+	// of a showing popover hides it first.
+	SetPopover(mode PopoverMode)
+
+	// ShowPopover shows the popover in the top layer on the document loop.
+	// It returns NotSupportedError for an element that is not a popover and
+	// InvalidStateError for a disconnected one. A showing popover stays as
+	// it is, and a listener that cancels beforetoggle keeps it hidden.
+	ShowPopover(opts PopoverOptions) error
+
+	// HidePopover hides a showing popover on the document loop. It returns
+	// NotSupportedError for an element that is not a popover and does
+	// nothing when the popover is already hidden.
+	HidePopover() error
+
+	// TogglePopover shows or hides the popover on the document loop and
+	// reports whether it is showing afterwards. Errors are those of
+	// ShowPopover and HidePopover.
+	TogglePopover(opts TogglePopoverOptions) (bool, error)
+
 	// HasAttributes reports whether any attribute is present.
 	HasAttributes() bool
 	// GetAttributeNames snapshots the attribute names in insertion order.
@@ -527,17 +540,6 @@ type Document interface {
 	// ActiveScope asks the host for its current focus scope on the document
 	// loop. It returns nil without a host.
 	ActiveScope() *FocusScope
-
-	// ShowOverlay adds el to the top layer or changes its stacking order on
-	// the document loop.
-	ShowOverlay(el Element, zIndex int)
-
-	// HideOverlay removes el from the top layer on the document loop.
-	HideOverlay(el Element)
-
-	// Overlays iterates the top layer by increasing z-index, then insertion
-	// order, on the document loop.
-	Overlays() iter.Seq[Element]
 
 	// Selection returns the current text selection or caret on the document loop.
 	Selection() Selection
@@ -771,8 +773,17 @@ type FormControl interface {
 // FormElement groups controls for submission on the document loop.
 type FormElement interface {
 	Element
-	// Submit requests submission on the document loop.
+	// Submit requests submission on the document loop. Unless the form has
+	// the "novalidate" attribute, an invalid control cancels it.
 	Submit()
+	// CheckValidity checks every descendant [Validatable] control in tree
+	// order, firing "invalid" on each failing one, and reports whether all
+	// are valid.
+	CheckValidity() bool
+	// ReportValidity behaves like CheckValidity, marks the controls as
+	// user-interacted and focuses the first invalid control unless its
+	// "invalid" event was prevented.
+	ReportValidity() bool
 	// Values collects the current named values on the document loop.
 	Values() map[string]any
 	// SetValues updates named controls on the document loop.

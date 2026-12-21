@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
+	"github.com/masterkeysrd/kite/internal/validity"
 	"github.com/rivo/uniseg"
 )
 
@@ -27,6 +28,7 @@ var _ inputEditing = (*text.Controller)(nil)
 type TextInputElement struct {
 	elementBase[TextInputElement]
 	inputEditing
+	validityState
 	editor             text.Controller
 	content            *BoxElement
 	valueNode          dom.TextNode
@@ -99,6 +101,8 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 			Intrinsic: &textInputStyles.intrinsic,
 		},
 	)
+	validity.Bind(&el.validityState, el, el.validityControl)
+	validity.Watch(&el.validityState)
 	el.SetTabIndex(0)
 	content := &BoxElement{}
 	el.content = content

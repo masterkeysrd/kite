@@ -3,15 +3,14 @@ package element
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 const (
 	selectDefaultPlaceholder = "Select…"
 	selectMenuMaxHeight      = 240
-	selectMenuZIndex         = 2000
 )
 
 // OptionElement is one choice of a [SelectElement]. It is never drawn itself:
@@ -103,11 +102,12 @@ func (o *OptionElement) selectParent() *SelectElement {
 //
 // The trigger lives in a UA subtree (ADR-009). Clicking it, or pressing Enter,
 // Space, or an arrow key while it has focus, opens the menu. The menu is an
-// overlay appended to the document with its own focus scope: Up, Down, Home and
+// manual popover appended to the document with its own focus scope: Up, Down, Home and
 // End move through the options, Enter or Space chooses one, and Escape, a click
 // outside, or choosing closes it. OnChange runs only for choices the user makes.
 type SelectElement struct {
 	elementBase[SelectElement]
+	validityState
 	value       string
 	name        string
 	placeholder string
@@ -117,7 +117,7 @@ type SelectElement struct {
 	label     *BoxElement
 	labelNode dom.TextNode
 
-	overlay  *OverlayElement
+	menu     *BoxElement
 	items    []*ButtonElement
 	options  []*OptionElement
 	menuOpts []*OptionElement
@@ -161,6 +161,8 @@ func selectStyle() style.Style {
 func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
 	s.initBase(newStorage(doc, "select", s), s, elementStyles{Default: new(selectStyle())})
+	validity.Bind(&s.validityState, s, s.validityControl)
+	validity.Watch(&s.validityState)
 
 	s.label = newUABox(doc, "ua-select-label", style.S().
 		Flex(1))
@@ -354,7 +356,7 @@ func (s *SelectElement) Disabled(v bool) *SelectElement {
 // IsOpen reports whether the menu is showing.
 func (s *SelectElement) IsOpen() bool { return s.isOpen() }
 
-func (s *SelectElement) isOpen() bool { return s.overlay != nil }
+func (s *SelectElement) isOpen() bool { return s.menu != nil }
 
 // OnConnected is part of [dom.Lifecycle]; a select has nothing to do when it joins the tree.
 func (s *SelectElement) OnConnected() {}
@@ -383,7 +385,9 @@ func menuStyle(width float32) style.Style {
 			Background(uaDarkFieldBg).
 			Color(uaDarkFieldText).
 			Border(style.BorderRounded(1, uaDarkMenuBorderColor, 10)).
-			BoxShadow(uaDarkMenuShadow))
+			BoxShadow(uaDarkMenuShadow)).
+		PositionArea(style.PositionAreaBottomStart).
+		PositionTryFallbacks(style.AnchorFallbackFlipBlock)
 }
 
 func optionStyle(selected bool) style.Style {
@@ -455,28 +459,26 @@ func (s *SelectElement) open() {
 		menu.AppendChild(item)
 	}
 
-	s.overlay = NewOverlay(doc, menu)
-	s.overlay.SetConfig(OverlayConfig{
-		Anchor: s, Placement: geom.PlacementBottom, Flip: true, ZIndex: selectMenuZIndex,
-	})
-	s.overlay.SetRole("presentation")
+	s.menu = menu
 	if id := s.ID(); id != "" {
-		s.overlay.SetID(id + "-menu")
+		menu.SetID(id + "-menu")
 	}
+	menu.SetPopover(dom.PopoverManual)
 	s.SetAttribute("aria-expanded", "true")
-	doc.AppendChild(s.overlay)
+	doc.AppendChild(menu)
+	_ = menu.ShowPopover(dom.PopoverOptions{Source: s})
 
 	first := s.firstEnabled(selected, 1)
 	var autofocus dom.Element
 	if first >= 0 {
 		autofocus = s.items[first]
 	}
-	doc.PushScope(&dom.FocusScope{Root: s.overlay, Autofocus: autofocus})
+	doc.PushScope(&dom.FocusScope{Root: s.menu, Autofocus: autofocus})
 
 	s.keySub = doc.AddEventListener(event.EventKeyDown, s.handleMenuKey, event.Capture())
 	s.clickSub = doc.AddEventListener(event.EventMouseDown, func(e event.Event) {
 		n, ok := e.Target().(dom.Node)
-		if ok && !within(s, n) && !within(s.overlay, n) {
+		if ok && !within(s, n) && !within(s.menu, n) {
 			s.close(false)
 		}
 	}, event.Capture())
@@ -591,14 +593,14 @@ func (s *SelectElement) close(refocus bool) {
 		s.clickSub.Cancel()
 		s.clickSub = nil
 	}
-	overlay := s.overlay
-	s.overlay, s.items, s.menuOpts = nil, nil, nil
+	menu := s.menu
+	s.menu, s.items, s.menuOpts = nil, nil, nil
 	s.SetAttribute("aria-expanded", "false")
 	doc := s.OwnerDocument()
 	if doc == nil {
 		return
 	}
-	doc.RemoveChild(overlay)
+	doc.RemoveChild(menu)
 	doc.PopScope()
 	if refocus {
 		s.Focus()

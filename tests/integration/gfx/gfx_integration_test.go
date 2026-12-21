@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/image/font/gofont/gomono"
+
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/form"
@@ -15,17 +17,16 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/gfx/ui/uitest"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
-	"golang.org/x/image/font/gofont/gomono"
 )
 
 func TestClipboardRoundTrip(t *testing.T) {
@@ -291,7 +292,9 @@ func TestLiveFontRegistration(t *testing.T) {
 	label := func() *element.BoxElement {
 		return element.Box(element.Text("ii").Style(style.S().FontFamily("live")))
 	}
-	env.Window.Body().AppendChild(element.Box(label(), element.Overlay(label())))
+	topLayer := element.Box(label())
+	env.Window.Body().AppendChild(element.Box(label(), topLayer))
+	internaldom.AddTopLayer(env.Window.Document(), topLayer, 1)
 	env.Flush()
 	before := env.LastScene().Glyphs
 	if len(before) != 4 {

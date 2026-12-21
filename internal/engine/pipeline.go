@@ -43,6 +43,10 @@ type Port[S any, C comparable, Surf comparable] struct {
 	ScrollOffset     func(render.Object, dom.Element, *layout.Fragment) (x, y, maxX, maxY float32)
 	ScrollbarHitTest func(ScrollbarQuery) (ScrollbarHit, bool)
 
+	// AnchorNames reports the anchor-name and position-anchor of ro's
+	// computed style. Nil means no element declares either.
+	AnchorNames func(ro render.Object) (anchorName, positionAnchor string)
+
 	// DevicePixelRatio reports device pixels per logical unit. Nil means 1.
 	DevicePixelRatio func() float32
 	// InvokeCallback runs an observer callback in the host's task and
@@ -144,9 +148,8 @@ func (p *Pipeline[S, C, Surf]) Paint() {
 		return
 	}
 	p.Painter.Paint(p.View, s)
-	p.View.ClearDirtyRecursive(paintFlags)
-	for _, overlay := range p.View.Overlays() {
-		overlay.ClearDirtyRecursive(paintFlags)
+	for _, layer := range p.View.Layers() {
+		layer.ClearDirtyRecursive(paintFlags)
 	}
 }
 
@@ -182,17 +185,18 @@ func (p *Pipeline[S, C, Surf]) projectTree() {
 	dn := internaldom.AsDirty(p.Document)
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		p.syncRenderTree(p.Document, p.View)
-		p.syncOverlays(p.Document)
-	} else if ol, ok := p.Document.(overlayList); ok {
-		for i := range ol.NumOverlays() {
-			od := internaldom.AsDirty(ol.OverlayAt(i))
-			if od.NeedsSync() || od.ChildNeedsSync() {
-				p.syncOverlays(p.Document)
-				break
-			}
+		p.syncTopLayer(p.Document)
+
+		return
+	}
+
+	for i := range internaldom.TopLayerCount(p.Document) {
+		od := internaldom.AsDirty(internaldom.TopLayerAt(p.Document, i))
+		if od.NeedsSync() || od.ChildNeedsSync() {
+			p.syncTopLayer(p.Document)
+
+			return
 		}
-	} else if hasOverlays(p.Document) {
-		p.syncDirtyOverlaysSlow(p.Document)
 	}
 }
 
@@ -239,28 +243,23 @@ func (p *Pipeline[S, C, Surf]) Style() {
 	if checkTasks {
 		defer internaldom.EnterPhase(p.Document, internaldom.Style)()
 	}
-	p.propagateStyleDirty(p.View)
-	for _, overlay := range p.View.Overlays() {
-		p.propagateStyleDirty(overlay)
+	for _, layer := range p.View.Layers() {
+		p.propagateStyleDirty(layer)
 	}
 
-	p.Resolver.ResolveTree(p.View, nil, false)
-
-	for _, overlay := range p.View.Overlays() {
-		p.Resolver.ResolveTree(overlay, nil, false)
+	for _, layer := range p.View.Layers() {
+		p.Resolver.ResolveTree(layer, nil, false)
 	}
 
 	dn := internaldom.AsDirty(p.Document)
 	dn.ClearStyleFlags()
-	if ol, ok := p.Document.(overlayList); ok {
-		for i := range ol.NumOverlays() {
-			if de := internaldom.AsDirtyElement(ol.OverlayAt(i)); de != nil {
-				de.ClearDirtyStyle()
-				de.ClearStyleFlags()
-			}
+
+	for i := range internaldom.TopLayerCount(p.Document) {
+		el := internaldom.TopLayerAt(p.Document, i)
+		if de := internaldom.AsDirtyElement(el); de != nil {
+			de.ClearDirtyStyle()
+			de.ClearStyleFlags()
 		}
-	} else if hasOverlays(p.Document) {
-		clearOverlayStyleFlagsSlow(p.Document)
 	}
 }
 
@@ -270,7 +269,6 @@ func (p *Pipeline[S, C, Surf]) Layout(tracer *trace.Tracer) bool {
 		defer internaldom.EnterPhase(p.Document, internaldom.Layout)()
 	}
 	root := p.View
-	overlays := root.Overlays()
 	layoutRan := root.HasDirty(render.DirtyLayout | render.ChildNeedsLayout)
 	if layoutRan {
 		viewport := root.ViewportSize()
@@ -279,15 +277,19 @@ func (p *Pipeline[S, C, Surf]) Layout(tracer *trace.Tracer) bool {
 		ctx.Tracer = tracer
 		render.LayoutPhase(ctx, root, viewport)
 
-		clampScrollOffsets(root)
-		for _, overlay := range overlays {
-			clampScrollOffsets(overlay)
+		const layoutFlags = render.DirtyLayout | render.ChildNeedsLayout
+
+		for _, layer := range root.Layers() {
+			clampScrollOffsets(layer)
 		}
 
-		root.ClearDirtyRecursive(render.DirtyLayout | render.ChildNeedsLayout)
-		for _, overlay := range overlays {
-			overlay.ClearDirtyRecursive(render.DirtyLayout | render.ChildNeedsLayout)
+		for _, layer := range root.Layers() {
+			layer.ClearDirtyRecursive(layoutFlags)
 		}
+	}
+
+	if p.RootOffset != nil {
+		root.SetOffset(p.RootOffset())
 	}
 
 	focused := p.Document.ActiveElement()

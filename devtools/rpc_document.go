@@ -17,7 +17,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
-	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/term/paint"
 	termruntime "github.com/masterkeysrd/kite/internal/term/runtime"
 	tb "github.com/masterkeysrd/kite/term/backend"
@@ -209,15 +208,9 @@ func cells(engine *termruntime.Terminal, crop *geom.Rect) string {
 	canvas.Bind(tb.NewBuffer(width, height))
 	canvas.SetColorScheme(engine.ColorScheme())
 
-	offset := root.Offset()
-	if engine.IsInline() {
-		offset.Y -= max(0, root.Fragment().Size.Height-layout.Unit(height))
-	}
-
 	painter := engine.PaintEngine()
-	painter.PaintFragment(nil, root.Fragment(), offset, &canvas)
-	for _, overlay := range root.Overlays() {
-		painter.PaintFragment(nil, overlay.Fragment(), overlay.Offset(), &canvas)
+	for _, layer := range root.Layers() {
+		painter.PaintFragment(nil, layer.Fragment(), layer.Offset(), &canvas)
 	}
 	painter.ResolveBorders(nil, &canvas)
 

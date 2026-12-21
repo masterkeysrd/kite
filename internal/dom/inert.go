@@ -184,15 +184,15 @@ func (d *Document) overlaysAbove(modal dom.Element) []dom.Element {
 		return nil
 	}
 
-	index := slices.IndexFunc(d.overlays, func(o OverlayRecord) bool {
+	index := slices.IndexFunc(d.topLayer, func(o topLayerEntry) bool {
 		return o.el == modal
 	})
 	if index < 0 {
 		return nil
 	}
 
-	above := make([]dom.Element, 0, len(d.overlays)-index-1)
-	for _, record := range d.overlays[index+1:] {
+	above := make([]dom.Element, 0, len(d.topLayer)-index-1)
+	for _, record := range d.topLayer[index+1:] {
 		above = append(above, record.el)
 	}
 

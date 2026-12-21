@@ -61,16 +61,16 @@ func TestDocument_Overlays_Sorting(t *testing.T) {
 	d := doc.CreateElement("d")
 
 	// Add in non-sorted order.
-	doc.ShowOverlay(b, 10)
-	doc.ShowOverlay(a, 5)
-	doc.ShowOverlay(d, 10)
-	doc.ShowOverlay(c, 0)
+	AddTopLayer(doc, b, 10)
+	AddTopLayer(doc, a, 5)
+	AddTopLayer(doc, d, 10)
+	AddTopLayer(doc, c, 0)
 
 	// Expected order (by z-index, then insertion):
 	// c (0), a (5), b (10, first), d (10, second)
 	expected := []dom.Element{c, a, b, d}
 	i := 0
-	for el := range doc.Overlays() {
+	for el := range TopLayer(doc) {
 		if i >= len(expected) {
 			t.Errorf("too many overlays, got more than %d", len(expected))
 			break
@@ -90,13 +90,13 @@ func TestDocument_HideOverlay(t *testing.T) {
 	a := doc.CreateElement("a")
 	b := doc.CreateElement("b")
 
-	doc.ShowOverlay(a, 1)
-	doc.ShowOverlay(b, 2)
+	AddTopLayer(doc, a, 1)
+	AddTopLayer(doc, b, 2)
 
-	doc.HideOverlay(a)
+	RemoveTopLayer(doc, a)
 
 	count := 0
-	for el := range doc.Overlays() {
+	for el := range TopLayer(doc) {
 		if el != b {
 			t.Errorf("got %s, want b", el.TagName())
 		}
@@ -112,15 +112,15 @@ func TestDocument_UpdateOverlayZIndex(t *testing.T) {
 	a := doc.CreateElement("a")
 	b := doc.CreateElement("b")
 
-	doc.ShowOverlay(a, 1)
-	doc.ShowOverlay(b, 2)
+	AddTopLayer(doc, a, 1)
+	AddTopLayer(doc, b, 2)
 
 	// Update a to be above b.
-	doc.ShowOverlay(a, 3)
+	AddTopLayer(doc, a, 3)
 
 	expected := []dom.Element{b, a}
 	i := 0
-	for el := range doc.Overlays() {
+	for el := range TopLayer(doc) {
 		if el != expected[i] {
 			t.Errorf("at index %d: got %s, want %s", i, el.TagName(), expected[i].TagName())
 		}

@@ -17,6 +17,9 @@ import (
 
 var _ dom.Element = (*fakeNode)(nil)
 
+// Popover reports no popover so style resolution can probe the fake.
+func (*fakeNode) Popover() dom.PopoverMode { return dom.PopoverNone }
+
 type fakeNode struct {
 	dom.Element
 	rawStyle            style.Style

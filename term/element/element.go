@@ -466,8 +466,6 @@ func freshElement(doc dom.Document, source Element) Element {
 		return NewInput(doc, el.Controller.Buffer().Value())
 	case *TextAreaElement:
 		return NewTextArea(doc, el.Controller.Buffer().Value())
-	case *OverlayElement:
-		return NewOverlay(doc, nil)
 	case *DialogElement:
 		return NewDialog(doc)
 	case *OrderedListElement:

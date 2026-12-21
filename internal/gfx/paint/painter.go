@@ -201,13 +201,11 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 			Background: p.canvas,
 		})
 	}
-	p.fragment(tree.Fragment(), geom.Point{}, nil)
-	p.spreadRoot = nil
-	p.flushOutlines(0)
-	for _, o := range tree.Overlays() {
-		p.fragment(o.Fragment(), point(o.Offset()), nil)
+	for _, layer := range tree.Layers() {
+		p.fragment(layer.Fragment(), point(layer.Offset()), nil)
 		p.flushOutlines(0)
 	}
+	p.spreadRoot = nil
 	p.dragGhost(tree)
 	p.surf = frame
 	// Highlights normally paint inside text(), under the glyphs they cover so
@@ -287,10 +285,8 @@ func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
 	for cur.Parent() != nil {
 		cur = cur.Parent()
 	}
-	if cur == tree {
-		return true
-	}
-	return slices.Contains(tree.Overlays(), cur)
+
+	return slices.Contains(tree.Layers(), cur)
 }
 
 func (p *Painter) pruneAnimations(tree *render.RenderView) {

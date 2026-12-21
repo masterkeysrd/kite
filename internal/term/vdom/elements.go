@@ -440,34 +440,9 @@ var Br = newTag("br", func(doc dom.Document, props *BrProps) dom.Node {
 	updateElementBase(el.(element.Element), old, new)
 })
 
-// Overlay creates a VDOM representation of an OverlayElement.
-var Overlay = newTag("overlay", func(doc dom.Document, props *OverlayProps) dom.Node {
-	return element.NewOverlay(doc, props.Anchor).
-		WithZIndex(props.ZIndex).
-		WithPlacement(props.Placement).
-		WithFlip(props.Flip)
-}, func(el dom.Node, old, new *OverlayProps) {
-	o := el.(*element.OverlayElement)
-	var oldEp ElementProps
-	if old != nil {
-		oldEp = old.elementProps()
-	}
-	newEp := new.elementProps()
-	updateElementBase(o, &oldEp, &newEp)
-	if old == nil || (old.Anchor != new.Anchor || old.ZIndex != new.ZIndex || old.Placement != new.Placement || old.Flip != new.Flip) {
-		config := element.OverlayConfig{
-			Anchor:    new.Anchor,
-			ZIndex:    new.ZIndex,
-			Placement: new.Placement,
-			Flip:      new.Flip,
-		}
-		o.SetConfig(config)
-	}
-})
-
 // Dialog creates a VDOM representation of a DialogElement.
 var Dialog = newTag("dialog", func(doc dom.Document, props *DialogProps) dom.Node {
-	return element.NewDialog(doc).ZIndex(props.ZIndex)
+	return element.NewDialog(doc)
 }, func(el dom.Node, old, new *DialogProps) {
 	d := el.(*element.DialogElement)
 	var oldEp ElementProps
@@ -476,8 +451,28 @@ var Dialog = newTag("dialog", func(doc dom.Document, props *DialogProps) dom.Nod
 	}
 	newEp := new.elementProps()
 	updateElementBase(d, &oldEp, &newEp)
-	if old == nil || old.ZIndex != new.ZIndex {
+
+	if new.ZIndex > 0 && (old == nil || old.ZIndex != new.ZIndex) {
 		d.SetZIndex(new.ZIndex)
+	}
+
+	if old == nil || old.ClosedBy != new.ClosedBy {
+		d.SetClosedBy(new.ClosedBy)
+	}
+
+	if old == nil || old.ReturnValue != new.ReturnValue {
+		d.SetReturnValue(new.ReturnValue)
+	}
+
+	var oldCancel, oldClose func(event.Event)
+	if old != nil {
+		oldCancel, oldClose = old.OnCancel, old.OnClose
+	}
+	listen(d, event.EventCancel, oldCancel, new.OnCancel)
+	listen(d, event.EventClose, oldClose, new.OnClose)
+
+	if old == nil || old.Open != new.Open || old.Modal != new.Modal {
+		d.SetPresented(new.Open, new.Modal)
 	}
 })
 

@@ -40,7 +40,8 @@ func TestScreen(t *testing.T) {
 	button.SetID("save")
 	doc.Body().AppendChild(button)
 	overlay := element.NewDialog(doc)
-	doc.ShowOverlay(overlay, 1)
+	doc.Body().AppendChild(overlay)
+	overlay.Show()
 	s := domtest.ForDocument(doc, nil).Bind(t)
 	if s.GetByRole(dom.RoleDialog, "") != overlay || s.Within(button).QueryByID("other") != nil {
 		t.Error("incorrect query scope")

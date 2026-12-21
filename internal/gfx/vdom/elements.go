@@ -14,6 +14,7 @@ func apply(el element.Element, p ElementProps) {
 	el.SetStyle(p.Style)
 	el.SetHidden(p.Hidden)
 	el.SetInert(p.Inert)
+	el.SetPopover(p.Popover)
 	el.SetRole(p.Role)
 	el.SetAccessibleLabel(p.AccessibleLabel)
 	dom.WriteAria(el, p.Aria)
@@ -30,6 +31,9 @@ func apply(el element.Element, p ElementProps) {
 	listen(el, event.EventBeforeInput, p.OnBeforeInput)
 	listen(el, event.EventInput, p.OnInput)
 	listen(el, event.EventScroll, p.OnScroll)
+	listen(el, event.EventBeforeToggle, p.OnBeforeToggle)
+	listen(el, event.EventToggle, p.OnToggle)
+	listen(el, event.EventInvalid, p.OnInvalid)
 	if el.Draggable() != p.Draggable {
 		el.SetDraggable(p.Draggable)
 	}
@@ -111,16 +115,6 @@ func ApplyTextInput(n dom.Node, old, p *TextInputProps) {
 		el.Password(p.Password)
 	}
 	el.WithName(p.Name).OnChange(p.OnChange)
-}
-
-func NewOverlay(doc dom.Document, p *OverlayProps) dom.Node {
-	return element.NewOverlay(doc)
-}
-
-func ApplyOverlay(n dom.Node, old, p *OverlayProps) {
-	el := n.(*element.OverlayElement)
-	apply(el, p.elementProps())
-	el.SetConfig(p.Config)
 }
 
 func NewImage(doc dom.Document, p *ImageProps) dom.Node {

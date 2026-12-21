@@ -2539,7 +2539,7 @@ func TestPaintDragGhostPaintsAtOriginOutsideTree(t *testing.T) {
 		}
 	}
 
-	if len(view.Overlays()) != 0 {
+	if len(view.TopLayer()) != 0 {
 		t.Error("painting the ghost added an overlay")
 	}
 }

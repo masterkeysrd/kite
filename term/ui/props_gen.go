@@ -5,7 +5,6 @@ package ui
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -29,6 +28,9 @@ type CanvasProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -99,6 +101,14 @@ type CanvasProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -208,6 +218,7 @@ func (p CanvasProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -243,6 +254,9 @@ func (p CanvasProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -320,6 +334,9 @@ type LabelProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -390,6 +407,14 @@ type LabelProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -495,6 +520,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -530,6 +556,9 @@ func (p LabelProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -607,6 +636,9 @@ type ButtonProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -677,6 +709,14 @@ type ButtonProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -786,6 +826,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -821,6 +862,9 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -898,6 +942,9 @@ type CheckboxProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -968,6 +1015,14 @@ type CheckboxProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -1081,6 +1136,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1116,6 +1172,9 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1193,6 +1252,9 @@ type RadioGroupProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1263,6 +1325,14 @@ type RadioGroupProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -1370,6 +1440,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1405,6 +1476,9 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1482,6 +1556,9 @@ type RadioProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1552,6 +1629,14 @@ type RadioProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -1663,6 +1748,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1698,6 +1784,9 @@ func (p RadioProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -1775,6 +1864,9 @@ type SelectProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -1845,6 +1937,14 @@ type SelectProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -1954,6 +2054,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -1989,6 +2090,9 @@ func (p SelectProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2066,6 +2170,9 @@ type OptionProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2136,6 +2243,14 @@ type OptionProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -2243,6 +2358,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2278,6 +2394,9 @@ func (p OptionProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2355,6 +2474,9 @@ type InputProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2425,6 +2547,14 @@ type InputProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -2542,6 +2672,7 @@ func (p InputProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2577,6 +2708,9 @@ func (p InputProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2654,6 +2788,9 @@ type TextAreaProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -2724,6 +2861,14 @@ type TextAreaProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -2837,6 +2982,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -2872,6 +3018,9 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -2949,6 +3098,9 @@ type TDProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3019,6 +3171,14 @@ type TDProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -3126,6 +3286,7 @@ func (p TDProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -3161,6 +3322,9 @@ func (p TDProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -3220,299 +3384,6 @@ func (p TDProps) withStyle(s style.Style) TDProps {
 	return p
 }
 
-// OverlayProps specifies attributes for Overlay elements.
-type OverlayProps struct {
-	// Key identifies this element among its siblings during reconciliation.
-	Key string
-	// ID identifies the element in the document for lookup and label association.
-	ID string
-	// Class sets the element's class attribute.
-	Class string
-	// Aria declares typed ARIA attributes. Set the role and aria-label
-	// through Attributes.
-	Aria dom.AriaProps
-	// Style supplies the element's author-defined style.
-	Style style.Style
-	// Hidden hides the element from layout and paint.
-	Hidden bool
-	// Inert makes the element and its subtree ignore pointer, focus,
-	// selection and accessibility interaction.
-	Inert bool
-	// Disabled disables the element and removes it from focus order.
-	Disabled bool
-	// CursorNavigable enables spatial cursor navigation for this element.
-	CursorNavigable bool
-	// Attributes sets arbitrary string attributes on the element.
-	Attributes map[string]string
-	// OnKeyDown handles key press events during bubble phase.
-	OnKeyDown func(*event.KeyEvent)
-	// OnKeyDownCapture handles key press events during capture phase.
-	OnKeyDownCapture func(*event.KeyEvent)
-	// OnKeyUp handles key release events during bubble phase.
-	OnKeyUp func(*event.KeyEvent)
-	// OnKeyUpCapture handles key release events during capture phase.
-	OnKeyUpCapture func(*event.KeyEvent)
-	// OnMouseDown handles mouse button press events during bubble phase.
-	OnMouseDown func(*event.MouseEvent)
-	// OnMouseDownCapture handles mouse button press events during capture phase.
-	OnMouseDownCapture func(*event.MouseEvent)
-	// OnMouseUp handles mouse button release events during bubble phase.
-	OnMouseUp func(*event.MouseEvent)
-	// OnMouseUpCapture handles mouse button release events during capture phase.
-	OnMouseUpCapture func(*event.MouseEvent)
-	// OnMouseMove handles pointer movement events during bubble phase.
-	OnMouseMove func(*event.MouseEvent)
-	// OnMouseMoveCapture handles pointer movement events during capture phase.
-	OnMouseMoveCapture func(*event.MouseEvent)
-	// OnClick handles click events during bubble phase.
-	OnClick func(*event.MouseEvent)
-	// OnClickCapture handles click events during capture phase.
-	OnClickCapture func(*event.MouseEvent)
-	// OnDrag handles pointer drag events during bubble phase.
-	OnDrag func(*event.DragEvent)
-	// OnDragCapture handles pointer drag events during capture phase.
-	OnDragCapture func(*event.DragEvent)
-	// OnWheel handles mouse wheel events during bubble phase.
-	OnWheel func(*event.WheelEvent)
-	// OnWheelCapture handles mouse wheel events during capture phase.
-	OnWheelCapture func(*event.WheelEvent)
-	// OnFocus handles focus events (does not bubble).
-	OnFocus func(*event.FocusEvent)
-	// OnFocusCapture handles focus events during capture phase.
-	OnFocusCapture func(*event.FocusEvent)
-	// OnBlur handles blur events (does not bubble).
-	OnBlur func(*event.FocusEvent)
-	// OnBlurCapture handles blur events during capture phase.
-	OnBlurCapture func(*event.FocusEvent)
-	// OnFocusIn handles bubbling focus-in events.
-	OnFocusIn func(*event.FocusEvent)
-	// OnFocusInCapture handles focus-in events during capture phase.
-	OnFocusInCapture func(*event.FocusEvent)
-	// OnFocusOut handles bubbling focus-out events.
-	OnFocusOut func(*event.FocusEvent)
-	// OnFocusOutCapture handles focus-out events during capture phase.
-	OnFocusOutCapture func(*event.FocusEvent)
-	// OnChange handles change events during bubble phase.
-	OnChange func(*event.ChangeEvent)
-	// OnChangeCapture handles change events during capture phase.
-	OnChangeCapture func(*event.ChangeEvent)
-	// OnBeforeInput handles cancelable beforeinput events during bubble phase.
-	OnBeforeInput func(*event.InputEvent)
-	// OnBeforeInputCapture handles beforeinput events during capture phase.
-	OnBeforeInputCapture func(*event.InputEvent)
-	// OnInput handles input events during bubble phase.
-	OnInput func(*event.InputEvent)
-	// OnInputCapture handles input events during capture phase.
-	OnInputCapture func(*event.InputEvent)
-	// OnScroll handles scroll events during bubble phase.
-	OnScroll func(*event.ScrollEvent)
-	// OnScrollCapture handles scroll events during capture phase.
-	OnScrollCapture func(*event.ScrollEvent)
-	// OnSelectionChange handles text selection change events during bubble phase.
-	OnSelectionChange func(*event.SelectionChangeEvent)
-	// OnSelectionChangeCapture handles text selection change events during capture phase.
-	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	// OnPaste handles paste events during bubble phase.
-	OnPaste func(*event.ClipboardEvent)
-	// OnPasteCapture handles paste events during capture phase.
-	OnPasteCapture func(*event.ClipboardEvent)
-	// OnCopy handles copy events during bubble phase.
-	OnCopy func(*event.ClipboardEvent)
-	// OnCopyCapture handles copy events during capture phase.
-	OnCopyCapture func(*event.ClipboardEvent)
-	// OnCut handles cut events during bubble phase.
-	OnCut func(*event.ClipboardEvent)
-	// OnCutCapture handles cut events during capture phase.
-	OnCutCapture func(*event.ClipboardEvent)
-	// OnMouseEnter handles pointer enter events (does not bubble).
-	OnMouseEnter func(*event.MouseEvent)
-	// OnMouseLeave handles pointer leave events (does not bubble).
-	OnMouseLeave func(*event.MouseEvent)
-	// OnMouseOver handles bubbling pointer-over events.
-	OnMouseOver func(*event.MouseEvent)
-	// OnMouseOverCapture handles pointer-over events during capture phase.
-	OnMouseOverCapture func(*event.MouseEvent)
-	// OnMouseOut handles bubbling pointer-out events.
-	OnMouseOut func(*event.MouseEvent)
-	// OnMouseOutCapture handles pointer-out events during capture phase.
-	OnMouseOutCapture func(*event.MouseEvent)
-	// Draggable makes the element a drag source.
-	Draggable bool
-	// OnPointerDown handles pointer press events during bubble phase.
-	OnPointerDown func(*event.PointerEvent)
-	// OnPointerDownCapture handles pointer press events during capture phase.
-	OnPointerDownCapture func(*event.PointerEvent)
-	// OnPointerMove handles pointer movement events during bubble phase.
-	OnPointerMove func(*event.PointerEvent)
-	// OnPointerMoveCapture handles pointer movement events during capture phase.
-	OnPointerMoveCapture func(*event.PointerEvent)
-	// OnPointerUp handles pointer release events during bubble phase.
-	OnPointerUp func(*event.PointerEvent)
-	// OnPointerUpCapture handles pointer release events during capture phase.
-	OnPointerUpCapture func(*event.PointerEvent)
-	// OnPointerCancel handles canceled pointer events during bubble phase.
-	OnPointerCancel func(*event.PointerEvent)
-	// OnPointerCancelCapture handles canceled pointer events during capture phase.
-	OnPointerCancelCapture func(*event.PointerEvent)
-	// OnPointerEnter handles pointer enter events (does not bubble).
-	OnPointerEnter func(*event.PointerEvent)
-	// OnPointerLeave handles pointer leave events (does not bubble).
-	OnPointerLeave func(*event.PointerEvent)
-	// OnPointerOver handles bubbling pointer-over events.
-	OnPointerOver func(*event.PointerEvent)
-	// OnPointerOverCapture handles pointer-over events during capture phase.
-	OnPointerOverCapture func(*event.PointerEvent)
-	// OnPointerOut handles bubbling pointer-out events.
-	OnPointerOut func(*event.PointerEvent)
-	// OnPointerOutCapture handles pointer-out events during capture phase.
-	OnPointerOutCapture func(*event.PointerEvent)
-	// OnGotPointerCapture handles pointer capture gain events during bubble phase.
-	OnGotPointerCapture func(*event.PointerEvent)
-	// OnGotPointerCaptureCapture handles pointer capture gain events during capture phase.
-	OnGotPointerCaptureCapture func(*event.PointerEvent)
-	// OnLostPointerCapture handles pointer capture loss events during bubble phase.
-	OnLostPointerCapture func(*event.PointerEvent)
-	// OnLostPointerCaptureCapture handles pointer capture loss events during capture phase.
-	OnLostPointerCaptureCapture func(*event.PointerEvent)
-	// OnDragStart handles drag start events during bubble phase.
-	OnDragStart func(*event.DragEvent)
-	// OnDragStartCapture handles drag start events during capture phase.
-	OnDragStartCapture func(*event.DragEvent)
-	// OnDragEnter handles drag enter events during bubble phase.
-	OnDragEnter func(*event.DragEvent)
-	// OnDragEnterCapture handles drag enter events during capture phase.
-	OnDragEnterCapture func(*event.DragEvent)
-	// OnDragOver handles drag over events during bubble phase.
-	OnDragOver func(*event.DragEvent)
-	// OnDragOverCapture handles drag over events during capture phase.
-	OnDragOverCapture func(*event.DragEvent)
-	// OnDragLeave handles drag leave events during bubble phase.
-	OnDragLeave func(*event.DragEvent)
-	// OnDragLeaveCapture handles drag leave events during capture phase.
-	OnDragLeaveCapture func(*event.DragEvent)
-	// OnDrop handles drop events during bubble phase.
-	OnDrop func(*event.DragEvent)
-	// OnDropCapture handles drop events during capture phase.
-	OnDropCapture func(*event.DragEvent)
-	// OnDragEnd handles drag end events during bubble phase.
-	OnDragEnd func(*event.DragEvent)
-	// OnDragEndCapture handles drag end events during capture phase.
-	OnDragEndCapture func(*event.DragEvent)
-	// Ref receives the underlying host element.
-	Ref kitex.RefSetter
-	// Anchor Reference element used to position the overlay.
-	Anchor dom.Element
-	// ZIndex Stacking order among overlays; higher values paint on top.
-	ZIndex int
-	// Placement Preferred side relative to Anchor.
-	Placement geom.Placement
-	// Flip Flips to the opposite side when the preferred placement overflows the viewport.
-	Flip bool
-}
-
-func (p OverlayProps) elementProps() ElementProps {
-	return ElementProps{
-		Key:                         p.Key,
-		ID:                          p.ID,
-		Class:                       p.Class,
-		Aria:                        p.Aria,
-		Style:                       p.Style,
-		Hidden:                      p.Hidden,
-		Inert:                       p.Inert,
-		Disabled:                    p.Disabled,
-		CursorNavigable:             p.CursorNavigable,
-		Attributes:                  p.Attributes,
-		OnKeyDown:                   p.OnKeyDown,
-		OnKeyDownCapture:            p.OnKeyDownCapture,
-		OnKeyUp:                     p.OnKeyUp,
-		OnKeyUpCapture:              p.OnKeyUpCapture,
-		OnMouseDown:                 p.OnMouseDown,
-		OnMouseDownCapture:          p.OnMouseDownCapture,
-		OnMouseUp:                   p.OnMouseUp,
-		OnMouseUpCapture:            p.OnMouseUpCapture,
-		OnMouseMove:                 p.OnMouseMove,
-		OnMouseMoveCapture:          p.OnMouseMoveCapture,
-		OnClick:                     p.OnClick,
-		OnClickCapture:              p.OnClickCapture,
-		OnDrag:                      p.OnDrag,
-		OnDragCapture:               p.OnDragCapture,
-		OnWheel:                     p.OnWheel,
-		OnWheelCapture:              p.OnWheelCapture,
-		OnFocus:                     p.OnFocus,
-		OnFocusCapture:              p.OnFocusCapture,
-		OnBlur:                      p.OnBlur,
-		OnBlurCapture:               p.OnBlurCapture,
-		OnFocusIn:                   p.OnFocusIn,
-		OnFocusInCapture:            p.OnFocusInCapture,
-		OnFocusOut:                  p.OnFocusOut,
-		OnFocusOutCapture:           p.OnFocusOutCapture,
-		OnChange:                    p.OnChange,
-		OnChangeCapture:             p.OnChangeCapture,
-		OnBeforeInput:               p.OnBeforeInput,
-		OnBeforeInputCapture:        p.OnBeforeInputCapture,
-		OnInput:                     p.OnInput,
-		OnInputCapture:              p.OnInputCapture,
-		OnScroll:                    p.OnScroll,
-		OnScrollCapture:             p.OnScrollCapture,
-		OnSelectionChange:           p.OnSelectionChange,
-		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
-		OnPaste:                     p.OnPaste,
-		OnPasteCapture:              p.OnPasteCapture,
-		OnCopy:                      p.OnCopy,
-		OnCopyCapture:               p.OnCopyCapture,
-		OnCut:                       p.OnCut,
-		OnCutCapture:                p.OnCutCapture,
-		OnMouseEnter:                p.OnMouseEnter,
-		OnMouseLeave:                p.OnMouseLeave,
-		OnMouseOver:                 p.OnMouseOver,
-		OnMouseOverCapture:          p.OnMouseOverCapture,
-		OnMouseOut:                  p.OnMouseOut,
-		OnMouseOutCapture:           p.OnMouseOutCapture,
-		Draggable:                   p.Draggable,
-		OnPointerDown:               p.OnPointerDown,
-		OnPointerDownCapture:        p.OnPointerDownCapture,
-		OnPointerMove:               p.OnPointerMove,
-		OnPointerMoveCapture:        p.OnPointerMoveCapture,
-		OnPointerUp:                 p.OnPointerUp,
-		OnPointerUpCapture:          p.OnPointerUpCapture,
-		OnPointerCancel:             p.OnPointerCancel,
-		OnPointerCancelCapture:      p.OnPointerCancelCapture,
-		OnPointerEnter:              p.OnPointerEnter,
-		OnPointerLeave:              p.OnPointerLeave,
-		OnPointerOver:               p.OnPointerOver,
-		OnPointerOverCapture:        p.OnPointerOverCapture,
-		OnPointerOut:                p.OnPointerOut,
-		OnPointerOutCapture:         p.OnPointerOutCapture,
-		OnGotPointerCapture:         p.OnGotPointerCapture,
-		OnGotPointerCaptureCapture:  p.OnGotPointerCaptureCapture,
-		OnLostPointerCapture:        p.OnLostPointerCapture,
-		OnLostPointerCaptureCapture: p.OnLostPointerCaptureCapture,
-		OnDragStart:                 p.OnDragStart,
-		OnDragStartCapture:          p.OnDragStartCapture,
-		OnDragEnter:                 p.OnDragEnter,
-		OnDragEnterCapture:          p.OnDragEnterCapture,
-		OnDragOver:                  p.OnDragOver,
-		OnDragOverCapture:           p.OnDragOverCapture,
-		OnDragLeave:                 p.OnDragLeave,
-		OnDragLeaveCapture:          p.OnDragLeaveCapture,
-		OnDrop:                      p.OnDrop,
-		OnDropCapture:               p.OnDropCapture,
-		OnDragEnd:                   p.OnDragEnd,
-		OnDragEndCapture:            p.OnDragEndCapture,
-		Ref:                         p.Ref,
-	}
-}
-
-// HostRef returns the ref setter for the host element.
-func (p OverlayProps) HostRef() kitex.RefSetter {
-	return p.Ref
-}
-
-func (p OverlayProps) withStyle(s style.Style) OverlayProps {
-	p.Style = s
-	return p
-}
-
 // DialogProps specifies attributes for Dialog elements.
 type DialogProps struct {
 	// Key identifies this element among its siblings during reconciliation.
@@ -3531,6 +3402,9 @@ type DialogProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3601,6 +3475,14 @@ type DialogProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -3693,8 +3575,23 @@ type DialogProps struct {
 	OnDragEndCapture func(*event.DragEvent)
 	// Ref receives the underlying host element.
 	Ref kitex.RefSetter
-	// ZIndex Stacking order in the document overlay list.
+	// Open Shows the dialog while true and closes it while false. A dialog
+	// is closed until Open is true. The prop is applied when it changes.
+	Open bool
+	// Modal Opens the dialog in the top layer with the rest of the document
+	// inert. A non-modal dialog stays in the normal flow.
+	Modal bool
+	// ClosedBy Picks which user actions close the dialog.
+	ClosedBy dom.DialogClosedBy
+	// ReturnValue The dialog's return value, reported with close.
+	ReturnValue string
+	// ZIndex Stacking order of the modal dialog among overlays. Zero means 1000.
 	ZIndex int
+	// OnCancel Runs when the user asks to close the dialog, with Escape or a
+	// click on the backdrop. Preventing the event keeps the dialog open.
+	OnCancel func(event.Event)
+	// OnClose Runs after the dialog closed. Set Open to false here.
+	OnClose func(event.Event)
 }
 
 func (p DialogProps) elementProps() ElementProps {
@@ -3706,6 +3603,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -3741,6 +3639,9 @@ func (p DialogProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,
@@ -3818,6 +3719,9 @@ type FormProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled disables the element and removes it from focus order.
 	Disabled bool
 	// CursorNavigable enables spatial cursor navigation for this element.
@@ -3888,6 +3792,14 @@ type FormProps struct {
 	OnScroll func(*event.ScrollEvent)
 	// OnScrollCapture handles scroll events during capture phase.
 	OnScrollCapture func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// OnSelectionChange handles text selection change events during bubble phase.
 	OnSelectionChange func(*event.SelectionChangeEvent)
 	// OnSelectionChangeCapture handles text selection change events during capture phase.
@@ -3993,6 +3905,7 @@ func (p FormProps) elementProps() ElementProps {
 		Style:                       p.Style,
 		Hidden:                      p.Hidden,
 		Inert:                       p.Inert,
+		Popover:                     p.Popover,
 		Disabled:                    p.Disabled,
 		CursorNavigable:             p.CursorNavigable,
 		Attributes:                  p.Attributes,
@@ -4028,6 +3941,9 @@ func (p FormProps) elementProps() ElementProps {
 		OnInputCapture:              p.OnInputCapture,
 		OnScroll:                    p.OnScroll,
 		OnScrollCapture:             p.OnScrollCapture,
+		OnBeforeToggle:              p.OnBeforeToggle,
+		OnToggle:                    p.OnToggle,
+		OnInvalid:                   p.OnInvalid,
 		OnSelectionChange:           p.OnSelectionChange,
 		OnSelectionChangeCapture:    p.OnSelectionChangeCapture,
 		OnPaste:                     p.OnPaste,

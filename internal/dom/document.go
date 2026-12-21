@@ -1,12 +1,10 @@
 package dom
 
 import (
-	"iter"
 	"slices"
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/internal/collections"
 )
 
 // idRegistrar is an unexported interface implemented by *Document.
@@ -17,12 +15,6 @@ type idRegistrar interface {
 	unregisterID(id string, el dom.Element)
 }
 
-type OverlayRecord struct {
-	el     dom.Element
-	zIndex int
-	order  int
-}
-
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	lifecycle
@@ -31,7 +23,7 @@ type Document struct {
 	readOnly bool
 	byID     map[string]dom.Element
 
-	overlays  []OverlayRecord
+	topLayer  []topLayerEntry
 	nextOrder int
 	modals    []dom.Element
 
@@ -183,98 +175,6 @@ func SetBody(doc dom.Document, body dom.Element) {
 	}
 	d.body = body
 	d.InsertBefore(body, d.FirstChild())
-}
-
-func (d *Document) ShowOverlay(el dom.Element, zIndex int) {
-	d.assertMutable()
-	// If el is already an overlay, update its zIndex.
-	for i, o := range d.overlays {
-		if o.el == el {
-			if o.zIndex == zIndex {
-				return
-			}
-			d.overlays[i].zIndex = zIndex
-			d.sortOverlays()
-			d.InvalidatePreorderCache()
-			d.InvalidateTextNodeCache()
-			d.MarkNeedsSync()
-			return
-		}
-	}
-
-	// Add new overlay.
-	d.overlays = append(d.overlays, OverlayRecord{
-		el:     el,
-		zIndex: zIndex,
-		order:  d.nextOrder,
-	})
-	d.nextOrder++
-	d.sortOverlays()
-	d.InvalidatePreorderCache()
-	d.InvalidateTextNodeCache()
-	if parent := el.Parent(); parent != nil {
-		asBase(parent).MarkNeedsSync()
-	}
-	d.MarkNeedsSync()
-}
-
-func (d *Document) HideOverlay(el dom.Element) {
-	d.assertMutable()
-	for i, o := range d.overlays {
-		if o.el == el {
-			d.overlays = collections.DeleteAt(d.overlays, i)
-			d.InvalidatePreorderCache()
-			d.InvalidateTextNodeCache()
-			if parent := el.Parent(); parent != nil {
-				asBase(parent).MarkNeedsSync()
-			}
-			d.MarkNeedsSync()
-			return
-		}
-	}
-}
-
-func (d *Document) NumOverlays() int {
-	d.assertInTask()
-	return len(d.overlays)
-}
-
-func (d *Document) OverlayAt(i int) dom.Element {
-	d.assertInTask()
-	return d.overlays[i].el
-}
-
-var emptyOverlaysIter = func(yield func(dom.Element) bool) {}
-
-func (d *Document) Overlays() iter.Seq[dom.Element] {
-	d.assertInTask()
-	if len(d.overlays) == 0 {
-		return emptyOverlaysIter
-	}
-	return func(yield func(dom.Element) bool) {
-		for _, o := range d.overlays {
-			if !yield(o.el) {
-				return
-			}
-		}
-	}
-}
-
-// IsOverlay reports whether el is currently registered in its owner document's top layer.
-func IsOverlay(el dom.Element) bool {
-	if el == nil {
-		return false
-	}
-	doc, ok := el.OwnerDocument().(*Document)
-	if !ok || doc == nil {
-		return false
-	}
-	for _, o := range doc.overlays {
-		if o.el == el {
-			return true
-		}
-	}
-	return false
 }
 
 func (d *Document) ActiveElement() dom.Element {
@@ -451,15 +351,6 @@ func (d *Document) CreateRange() dom.Range {
 	return d.newRange(origin, origin)
 }
 
-func (d *Document) sortOverlays() {
-	slices.SortFunc(d.overlays, func(a, b OverlayRecord) int {
-		if a.zIndex != b.zIndex {
-			return a.zIndex - b.zIndex
-		}
-		return a.order - b.order
-	})
-}
-
 func (d *Document) InvalidateTextNodeCache() {
 	d.assertInTask()
 	d.textNodesValid = false
@@ -540,8 +431,8 @@ func FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
 
 			if n == d {
 				var overlayNodes []dom.Element
-				for el := range d.Overlays() {
-					overlayNodes = append(overlayNodes, el)
+				for _, entry := range d.topLayer {
+					overlayNodes = append(overlayNodes, entry.el)
 				}
 				for _, overlayNode := range slices.Backward(overlayNodes) {
 					stack = append(stack, overlayNode)
@@ -583,8 +474,8 @@ func (d *Document) computePreorderIndices() {
 			walk(child)
 		}
 		if n == d {
-			for el := range d.Overlays() {
-				walk(el)
+			for _, entry := range d.topLayer {
+				walk(entry.el)
 			}
 		}
 
@@ -643,6 +534,7 @@ func (d *Document) detachWalk(parent dom.Node, child dom.Node) {
 	parentConnected := parent.IsConnected()
 	if b := asBase(child); parentConnected && b != nil && b.connected && d.runtime != nil {
 		d.runtime.PointerCaptureLeaving(child)
+		d.runtime.PopoverLeaving(child)
 	}
 
 	d.walkDetach(child, parentConnected)
@@ -761,8 +653,8 @@ func (d *Document) rebuildTextNodes() {
 			walkBuild(child)
 		}
 		if n == d {
-			for el := range d.Overlays() {
-				walkBuild(el)
+			for _, entry := range d.topLayer {
+				walkBuild(entry.el)
 			}
 		}
 	}

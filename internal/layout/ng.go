@@ -284,15 +284,21 @@ func NewAlgorithm(node Node, space ConstraintSpace) Algorithm {
 
 // GetAlgorithm returns the appropriate layout algorithm for the given node.
 func GetAlgorithm(node Node) Algorithm {
-	if _, ok := node.(OverlayLever); ok {
-		return overlayAlgo
-	}
 	comp := node.LayoutStyle()
 	if comp.Display == DisplayNone {
 		return noneAlgo
 	}
+	if _, ok := node.(OverlayLever); ok {
+		return overlayAlgo
+	}
 
-	switch comp.Display {
+	return algorithmForDisplay(comp.Display)
+}
+
+// algorithmForDisplay returns the layout algorithm a display value selects,
+// ignoring overlay behaviour.
+func algorithmForDisplay(display Display) Algorithm {
+	switch display {
 	case DisplayFlex, DisplayInlineFlex:
 		return flexAlgo
 	case DisplayGrid:

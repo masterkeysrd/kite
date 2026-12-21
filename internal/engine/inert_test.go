@@ -179,7 +179,7 @@ func TestModalMakesOutsideInertButKeepsOverlayAbove(t *testing.T) {
 	inside := f.box(modal, map[string]string{"w": "50", "h": "50"})
 	f.render(t)
 
-	f.doc.ShowOverlay(modal, 1)
+	internaldom.AddTopLayer(f.doc, modal, 1)
 	internaldom.PushModal(f.doc, modal)
 
 	if !internaldom.IsInert(outside) {

@@ -24,6 +24,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
+	"github.com/masterkeysrd/kite/internal/validity"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -36,6 +37,8 @@ type TextAreaElement struct {
 	initialValue string
 	elementBase[TextAreaElement]
 	TextControlBase[*TextAreaElement]
+
+	validityState
 
 	name             string
 	placeholder      string
@@ -128,6 +131,9 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 			Intrinsic: &intrinsicTextAreaStyle,
 		},
 	)
+
+	validity.Bind(&txa.validityState, txa, txa.validityControl)
+	validity.Watch(&txa.validityState)
 
 	// Build the UA shadow subtree following the HTML model:
 	//   ua-textarea-root → ua-div → [text1, <br>, text2, ..., <br>(trailing)]

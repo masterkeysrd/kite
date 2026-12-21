@@ -4,8 +4,8 @@ package regressions
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -109,11 +109,15 @@ func TestOverlay_ClickToSetCursor(t *testing.T) {
 		Width(style.Cells(20)).
 		Height(style.Cells(1)))
 
-	overlay := element.Overlay(bgInp, overlayInp).
-		WithPlacement(geom.PlacementBottom).
-		WithZIndex(100)
+	overlay := element.Box(overlayInp).Style(style.S().
+		Display(style.DisplayInlineBlock).
+		PositionArea(style.PositionAreaBottomStart))
+	overlay.SetPopover(dom.PopoverManual)
 
 	eng.Document().Body().AppendChild(overlay)
+	if err := overlay.ShowPopover(dom.PopoverOptions{Source: bgInp}); err != nil {
+		t.Fatalf("ShowPopover = %v", err)
+	}
 
 	// Layout and Paint
 	eng.Frame()

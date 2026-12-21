@@ -114,9 +114,6 @@ func (o *spatialObj) ActiveScope() *dom.FocusScope              { return nil }
 func (o *spatialObj) FocusNext() bool                           { return false }
 func (o *spatialObj) FocusPrev() bool                           { return false }
 func (o *spatialObj) QuerySelector(selector string) dom.Element { return nil }
-func (o *spatialObj) ShowOverlay(el dom.Element, zIndex int)    {}
-func (o *spatialObj) HideOverlay(el dom.Element)                {}
-func (o *spatialObj) Overlays() iter.Seq[dom.Element]           { return nil }
 func (o *spatialObj) Selection() dom.Selection                  { return nil }
 func (o *spatialObj) CreateRange() dom.Range                    { return nil }
 

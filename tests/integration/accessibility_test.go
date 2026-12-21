@@ -20,7 +20,6 @@ func TestImplicitRoles(t *testing.T) {
 		{dom.RoleGeneric, s.Box(), g.Box()},
 		{dom.RoleGeneric, s.Span(), g.Span()},
 		{dom.RoleGeneric, s.Label(), g.Label()},
-		{dom.RoleGeneric, s.Overlay(nil), g.Overlay()},
 		{dom.RolePresentation, s.Br(), g.Br()},
 		{dom.RoleForm, s.Form(), nil},
 		{dom.RoleButton, s.Button(), g.Button()},

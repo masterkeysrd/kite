@@ -253,17 +253,15 @@ func (dl *DocumentLayout[S, C, Surf]) collect(c *fragmentCollector, n dom.Node) 
 		c.transform = p.TransformOffset
 	}
 
-	for _, overlay := range p.View.Overlays() {
-		c.walk(overlay.Fragment(), overlay.Offset())
+	for _, layer := range p.View.Layers() {
+		c.walk(layer.Fragment(), layer.Offset())
 
 		if c.count > 0 {
 			return true
 		}
 	}
 
-	c.walk(p.View.Fragment(), dl.rootOffset())
-
-	return c.count > 0
+	return false
 }
 
 // CollectElementBounds fills out with the post-transform viewport bounding
@@ -288,10 +286,8 @@ func (dl *DocumentLayout[S, C, Surf]) CollectElementBounds(out map[dom.Element]g
 		transform: transform,
 	}
 
-	w.walk(p.View.Fragment(), dl.rootOffset())
-
-	for _, overlay := range p.View.Overlays() {
-		w.walk(overlay.Fragment(), overlay.Offset())
+	for _, layer := range p.View.Layers() {
+		w.walk(layer.Fragment(), layer.Offset())
 	}
 }
 

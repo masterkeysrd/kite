@@ -6,6 +6,7 @@ import (
 	internalDOM "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 type InteractionState interface {
@@ -121,7 +122,13 @@ func hasPseudoRules(s style.Style) bool {
 		s.ActiveOpt().Value() != nil ||
 		s.CheckedOpt().Value() != nil ||
 		s.IndeterminateOpt().Value() != nil ||
-		s.DisabledOpt().Value() != nil
+		s.DisabledOpt().Value() != nil ||
+		s.PopoverOpenOpt().Value() != nil ||
+		s.ModalOpt().Value() != nil ||
+		s.OpenOpt().Value() != nil ||
+		s.ValidOpt().Value() != nil ||
+		s.InvalidOpt().Value() != nil ||
+		s.UserInvalidOpt().Value() != nil
 }
 
 // ResolvePseudoState computes the complete active PseudoState bitmask for n
@@ -174,6 +181,38 @@ func ResolvePseudoState(n dom.Node, state InteractionState) style.PseudoState {
 	if isIndeterminateNode(n) || (outer != nil && isIndeterminateNode(outer)) {
 		ps |= style.PseudoIndeterminate
 	}
+	if internalDOM.IsPopoverNodeOpen(n) {
+		ps |= style.PseudoPopoverOpen | style.PseudoOpen
+	}
+	if internalDOM.IsOpenDialog(n) {
+		ps |= style.PseudoOpen
+	}
+	if internalDOM.IsModalDialog(n) {
+		ps |= style.PseudoModal
+	}
+
+	return ps | validityPseudo(n, outer)
+}
+
+// validityPseudo derives :valid, :invalid and :user-invalid for n, or for the
+// control that hosts it.
+func validityPseudo(n, outer dom.Node) style.PseudoState {
+	valid, invalid, userInvalid := validity.Flags(n)
+	if outer != nil && !valid && !invalid {
+		valid, invalid, userInvalid = validity.Flags(outer)
+	}
+
+	var ps style.PseudoState
+	if valid {
+		ps |= style.PseudoValid
+	}
+	if invalid {
+		ps |= style.PseudoInvalid
+	}
+	if userInvalid {
+		ps |= style.PseudoUserInvalid
+	}
+
 	return ps
 }
 
@@ -251,6 +290,37 @@ func applyPseudo(
 			c = rule.Apply(c)
 		}
 	}
+	if ps&style.PseudoPopoverOpen != 0 {
+		if rule := scope.resolve(s.PopoverOpenOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoModal != 0 {
+		if rule := scope.resolve(s.ModalOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoOpen != 0 {
+		if rule := scope.resolve(s.OpenOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoValid != 0 {
+		if rule := scope.resolve(s.ValidOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoInvalid != 0 {
+		if rule := scope.resolve(s.InvalidOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoUserInvalid != 0 {
+		if rule := scope.resolve(s.UserInvalidOpt().Value()); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+
 	return c
 }
 
@@ -322,6 +392,9 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 		hidden, ok = outer.(interface{ IsHidden() bool })
 	}
 	if ok && hidden.IsHidden() {
+		c.Display = style.DisplayNone
+	}
+	if internalDOM.IsClosedPopover(n) || internalDOM.IsClosedDialog(n) {
 		c.Display = style.DisplayNone
 	}
 	return c

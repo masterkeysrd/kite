@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 // TextAreaElement is a multi-line text field.
@@ -20,6 +21,7 @@ import (
 type TextAreaElement struct {
 	elementBase[TextAreaElement]
 	inputEditing
+	validityState
 	editor      text.Controller
 	content     *BoxElement
 	placeholder string
@@ -92,6 +94,8 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 			Intrinsic: &textAreaStyles.intrinsic,
 		},
 	)
+	validity.Bind(&el.validityState, el, el.validityControl)
+	validity.Watch(&el.validityState)
 	el.SetTabIndex(0)
 	el.content = newUABox(doc, "ua-textarea-div", textAreaStyles.content)
 	root := doc.CreateElement("ua-textarea-root")

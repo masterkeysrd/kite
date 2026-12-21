@@ -198,7 +198,6 @@ func TestElementsGeneratorAgainstRealRepo(t *testing.T) {
 				"`element.Box`",
 				"`ui.TextArea` (`ui.Textarea`)",
 				"`ui.Form`",
-				"`ui.Overlay`",
 				"`ui.Dialog`",
 			},
 		},
@@ -302,17 +301,18 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("gfx element OverlayConfig", func(t *testing.T) {
+	t.Run("gfx ui DialogProps", func(t *testing.T) {
 		out, err := gen.Render(Request{
 			RepoRoot: root,
 			Kind:     "props",
-			Args:     map[string]string{"pkg": "gfx/element", "type": "OverlayConfig"},
+			Args:     map[string]string{"pkg": "gfx/ui", "type": "DialogProps"},
 			Packages: loader,
 		})
 		if err != nil {
 			t.Fatalf("Render failed: %v", err)
 		}
-		for _, want := range []string{"| `Anchor` |", "| `Flip` |", "| `Placement` |", "| `ZIndex` |"} {
+		wantRows := []string{"| `ClosedBy` |", "| `Modal` |", "| `Open` |", "| `ReturnValue` |"}
+		for _, want := range wantRows {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in output:\n%s", want, out)
 			}
@@ -320,26 +320,26 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 		if strings.Contains(out, "| Is the ") {
 			t.Errorf("expected leading 'Is the' to be cleaned:\n%s", out)
 		}
-		// Default ordering is alphabetical: Anchor < Flip < Placement < ZIndex.
-		if strings.Index(out, "`Anchor`") >= strings.Index(out, "`Flip`") ||
-			strings.Index(out, "`Flip`") >= strings.Index(out, "`Placement`") ||
-			strings.Index(out, "`Placement`") >= strings.Index(out, "`ZIndex`") {
+		// Default ordering is alphabetical: ClosedBy < Modal < Open < ReturnValue.
+		if strings.Index(out, "`ClosedBy`") >= strings.Index(out, "`Modal`") ||
+			strings.Index(out, "`Modal`") >= strings.Index(out, "`Open`") ||
+			strings.Index(out, "`Open`") >= strings.Index(out, "`ReturnValue`") {
 			t.Errorf("expected alphabetical ordering by default:\n%s", out)
 		}
 
 		declOut, err := gen.Render(Request{
 			RepoRoot: root,
 			Kind:     "props",
-			Args:     map[string]string{"pkg": "gfx/element", "type": "OverlayConfig", "order": "decl"},
+			Args:     map[string]string{"pkg": "gfx/ui", "type": "DialogProps", "order": "decl"},
 			Packages: loader,
 		})
 		if err != nil {
 			t.Fatalf("Render order=decl failed: %v", err)
 		}
-		// Declaration order in OverlayConfig is Anchor, ZIndex, Placement, Flip.
-		if strings.Index(declOut, "`Anchor`") >= strings.Index(declOut, "`ZIndex`") ||
-			strings.Index(declOut, "`ZIndex`") >= strings.Index(declOut, "`Placement`") ||
-			strings.Index(declOut, "`Placement`") >= strings.Index(declOut, "`Flip`") {
+		// Declaration order in DialogProps is Open, Modal, ClosedBy, ReturnValue.
+		if strings.Index(declOut, "`Open`") >= strings.Index(declOut, "`Modal`") ||
+			strings.Index(declOut, "`Modal`") >= strings.Index(declOut, "`ClosedBy`") ||
+			strings.Index(declOut, "`ClosedBy`") >= strings.Index(declOut, "`ReturnValue`") {
 			t.Errorf("expected declaration ordering with order=decl:\n%s", declOut)
 		}
 	})

@@ -1428,6 +1428,151 @@ func (s Style) DisabledOpt() Optional[*Style] {
 	return Some(s.pseudo.disabled)
 }
 
+// PopoverOpen sets the style override applied while an element is a showing popover, matching
+// CSS :popover-open. A nil v records an explicitly absent override.
+func (s Style) PopoverOpen(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoPopoverOpen != 0 && s.pseudo.popoverOpen == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.popoverOpen = v
+	p.set |= pseudoPopoverOpen
+	s.pseudo = &p
+
+	return s
+}
+
+// PopoverOpenOpt returns the optional popover-open override, which may be set to nil.
+func (s Style) PopoverOpenOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoPopoverOpen == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.popoverOpen)
+}
+
+// Modal sets the style override applied while an element is a modal top-layer element, matching
+// CSS :modal. A nil v records an explicitly absent override.
+func (s Style) Modal(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoModal != 0 && s.pseudo.modal == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.modal = v
+	p.set |= pseudoModal
+	s.pseudo = &p
+
+	return s
+}
+
+// ModalOpt returns the optional modal override, which may be set to nil.
+func (s Style) ModalOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoModal == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.modal)
+}
+
+// Open sets the style override applied while an element is open, matching
+// CSS :open. A nil v records an explicitly absent override.
+func (s Style) Open(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoOpen != 0 && s.pseudo.open == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.open = v
+	p.set |= pseudoOpen
+	s.pseudo = &p
+
+	return s
+}
+
+// OpenOpt returns the optional open override, which may be set to nil.
+func (s Style) OpenOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoOpen == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.open)
+}
+
+// Valid sets the style override applied while a form control satisfies its constraints, matching
+// CSS :valid. A nil v records an explicitly absent override.
+func (s Style) Valid(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoValid != 0 && s.pseudo.valid == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.valid = v
+	p.set |= pseudoValid
+	s.pseudo = &p
+
+	return s
+}
+
+// ValidOpt returns the optional valid override, which may be set to nil.
+func (s Style) ValidOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoValid == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.valid)
+}
+
+// Invalid sets the style override applied while a form control violates its constraints, matching
+// CSS :invalid. A nil v records an explicitly absent override.
+func (s Style) Invalid(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoInvalid != 0 && s.pseudo.invalid == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.invalid = v
+	p.set |= pseudoInvalid
+	s.pseudo = &p
+
+	return s
+}
+
+// InvalidOpt returns the optional invalid override, which may be set to nil.
+func (s Style) InvalidOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoInvalid == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.invalid)
+}
+
+// UserInvalid sets the style override applied while a form control the user
+// touched violates its constraints, matching CSS :user-invalid. A nil v
+// records an explicitly absent override.
+func (s Style) UserInvalid(v *Style) Style {
+	if s.pseudo != nil && s.pseudo.set&pseudoUserInvalid != 0 && s.pseudo.userInvalid == v {
+		return s
+	}
+
+	p := s.clonePseudo()
+	p.userInvalid = v
+	p.set |= pseudoUserInvalid
+	s.pseudo = &p
+
+	return s
+}
+
+// UserInvalidOpt returns the optional user-invalid override, which may be set to nil.
+func (s Style) UserInvalidOpt() Optional[*Style] {
+	if s.pseudo == nil || s.pseudo.set&pseudoUserInvalid == 0 {
+		return None[*Style]()
+	}
+
+	return Some(s.pseudo.userInvalid)
+}
+
 // Selection sets the style override for selected content, mirroring CSS
 // ::selection. Only Color and Background are honored: they resolve into the
 // computed selection colors used to paint highlights (ADR-036). A nil v

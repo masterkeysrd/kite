@@ -105,6 +105,9 @@ type Terminal struct {
 	// closeWatchers routes close requests such as Escape to watchers.
 	closeWatchers *engine.CloseWatcherManager
 
+	// popovers owns showing popovers and their light dismiss.
+	popovers *engine.PopoverManager
+
 	// backend is the output target.
 	backend backend.Backend
 
@@ -291,6 +294,33 @@ func (e *documentLoop) PointerCaptureLeaving(subtree dom.Node) {
 	e.Post(func() { internaldom.Fire(e.document, lost) })
 }
 
+func (e *documentLoop) ShowPopover(el dom.Element, opts dom.PopoverOptions) error {
+	return e.popovers.ShowPopover(el, opts)
+}
+
+func (e *documentLoop) HidePopover(el dom.Element) error {
+	return e.popovers.HidePopover(el)
+}
+
+func (e *documentLoop) TogglePopover(
+	el dom.Element,
+	opts dom.TogglePopoverOptions,
+) (bool, error) {
+	return e.popovers.TogglePopover(el, opts)
+}
+
+func (e *documentLoop) IsPopoverOpen(el dom.Element) bool {
+	return e.popovers.IsPopoverOpen(el)
+}
+
+func (e *documentLoop) PopoverSource(el dom.Element) dom.Element {
+	return e.popovers.PopoverSource(el)
+}
+
+func (e *documentLoop) PopoverLeaving(subtree dom.Node) {
+	e.popovers.PopoverLeaving(subtree)
+}
+
 // New creates a Terminal configured with the given backend and options.
 //
 // Call Terminal.Run to start the event loop (blocking), or call Terminal.Frame
@@ -374,6 +404,7 @@ func New(b backend.Backend, opts Options) *Terminal {
 		CanPruneSubtree:  e.paintEngine.CanPruneHitTest,
 		ScrollOffset:     termScrollOffset,
 		ScrollbarHitTest: termScrollbarHitTest,
+		AnchorNames:      termAnchorNames,
 		InvokeCallback:   e.loop.Invoke,
 		RequestFrame:     e.RequestFrame,
 		Now:              e.Now,
@@ -404,6 +435,10 @@ func New(b backend.Backend, opts Options) *Terminal {
 	}
 
 	e.closeWatchers = engine.NewCloseWatcherManager(e.loop.AssertInTask)
+	e.popovers = engine.NewPopoverManager(engine.PopoverConfig{
+		AssertInTask: e.loop.AssertInTask,
+		PostMacro:    e.PostMacro,
+	})
 	clipboardTarget := e.NewEventTarget()
 
 	e.clipboard.provider = provider
@@ -898,22 +933,25 @@ func (e *Terminal) updateHardwareCursor(next cursorRecord) {
 	e.backend.ShowCursor(true)
 }
 
+// inlineRootOffset is the origin of the main document tree. Inline mode
+// anchors the bottom of the tree to the bottom of the viewport. It never reads
+// the view's own offset, which the pipeline sets from this value, so repeated
+// calls give the same answer.
 func (e *Terminal) inlineRootOffset() layout.Point {
 	root := e.renderView
-	if root == nil {
+	if root == nil || !e.inline {
 		return layout.Point{}
 	}
-	offset := root.Offset()
-	if !e.inline {
-		return offset
-	}
+
 	viewport := root.ViewportSize()
-	if viewport.Height > 0 {
-		if frag := root.Fragment(); frag != nil && frag.Size.Height > layout.Unit(viewport.Height) {
-			offset.Y -= frag.Size.Height - layout.Unit(viewport.Height)
-		}
+	frag := root.Fragment()
+	if viewport.Height <= 0 || frag == nil {
+		return layout.Point{}
 	}
-	return offset
+
+	overflow := frag.Size.Height - layout.Unit(viewport.Height)
+
+	return layout.Point{Y: -max(0, overflow)}
 }
 
 func mapCursorShape(s style.CursorShape) backend.CursorShape {
@@ -1041,10 +1079,8 @@ func (e *Terminal) Dump(path string) error {
 	fb.Bind(backend.NewBuffer(size.Width, size.Height))
 	fb.SetColorScheme(e.colorScheme)
 	root := e.renderView
-	e.paintEngine.PaintFragment(nil, root.Fragment(), e.inlineRootOffset(), fb)
-	for _, overlay := range root.Overlays() {
-		offset := overlay.Offset()
-		e.paintEngine.PaintFragment(nil, overlay.Fragment(), offset, fb)
+	for _, layer := range root.Layers() {
+		e.paintEngine.PaintFragment(nil, layer.Fragment(), layer.Offset(), fb)
 	}
 	e.paintEngine.ResolveBorders(nil, fb)
 
@@ -1113,7 +1149,7 @@ func (e *Terminal) Dump(path string) error {
 		DOMTree: dumpNode(e.document),
 	}
 
-	for overlay := range e.document.Overlays() {
+	for overlay := range internaldom.TopLayer(e.document) {
 		data.Overlays = append(data.Overlays, dumpNode(overlay))
 	}
 	data.Fragments = root.Fragment()
@@ -1432,7 +1468,15 @@ func (e *Terminal) dispatchPointerEvent(ev *event.PointerEvent, target event.Eve
 		path = nodeAncestorPath(node)
 	}
 
+	if ev.Type() == event.EventPointerDown {
+		e.popovers.LightDismissDown(node)
+	}
+
 	internaldom.Dispatch(e.document, ev, path)
+
+	if ev.Type() == event.EventPointerUp {
+		e.popovers.LightDismissUp(node)
+	}
 
 	if ev.Type() == event.EventPointerDown && ev.DefaultPrevented() {
 		e.synthesizer.SuppressCompatMouse()
@@ -1680,7 +1724,7 @@ func (e *Terminal) resolveSelection() []paint.SelectionRect {
 
 	source := render.NewSelectionSource(sel, nodeOrder)
 
-	overlays := e.renderView.Overlays()
+	overlays := e.renderView.TopLayer()
 	ovSels := make([]render.OverlaySelection, len(overlays))
 	for i, ov := range overlays {
 		el, _ := ov.LogicalNode().(dom.Element)
@@ -1695,7 +1739,7 @@ func (e *Terminal) resolveSelection() []paint.SelectionRect {
 	if len(rs) == 0 {
 		return nil
 	}
-	offset := e.inlineRootOffset()
+	offset := e.renderView.Offset()
 	ps := make([]paint.SelectionRect, len(rs))
 	for i, r := range rs {
 		ps[i] = paint.SelectionRect{
@@ -1768,4 +1812,16 @@ func (e *Terminal) setRenderObject(n dom.Node, ro render.Object) {
 // forced synchronous layout in web browsers.
 func (e *Terminal) EnsureFreshLayout() {
 	e.pipeline.EnsureFreshLayout()
+}
+
+// termAnchorNames reports the CSS anchor-name and position-anchor of ro.
+func termAnchorNames(ro render.Object) (anchorName, positionAnchor string) {
+	c, _ := ro.Computed().(*style.Computed)
+	if c == nil || !c.Anchor.IsSet() {
+		return "", ""
+	}
+
+	data := c.Anchor.Value()
+
+	return data.AnchorName, data.PositionAnchor
 }

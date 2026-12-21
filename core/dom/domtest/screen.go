@@ -49,11 +49,6 @@ func (q Queries) elements(match func(dom.Element) bool) []dom.Element {
 		}
 	}
 	visit(q.root)
-	if doc, ok := q.root.(dom.Document); ok {
-		for overlay := range doc.Overlays() {
-			visit(overlay)
-		}
-	}
 	return result
 }
 

@@ -393,7 +393,7 @@ type RenderView struct {
 	MediaDependent func(dom.Node) bool
 	BaseRender
 	viewportSize geom.Size
-	overlays     []Object
+	layers       []Object
 	ghost        dragGhost
 	inline       bool
 }
@@ -410,6 +410,7 @@ type dragGhost struct {
 func NewRenderView() *RenderView {
 	v := &RenderView{}
 	v.Init(v, nil, nil)
+	v.layers = []Object{v}
 	return v
 }
 
@@ -443,22 +444,28 @@ func (v *RenderView) InvalidateMediaStyles() {
 	if v.MediaDependent == nil {
 		return
 	}
-	v.invalidateMediaStyles(v)
-	for _, overlay := range v.overlays {
-		v.invalidateMediaStyles(overlay)
+	for _, layer := range v.layers {
+		v.invalidateMediaStyles(layer)
 	}
 }
 
-// Overlays returns the list of overlay render trees.
-func (v *RenderView) Overlays() []Object {
-	return v.overlays
+// Layers returns every paint layer from bottom to top. The first layer is
+// always the view itself, the main document tree; the rest are the roots of
+// the CSS top layer.
+func (v *RenderView) Layers() []Object {
+	return v.layers
+}
+
+// TopLayer returns the top-layer roots, bottom of the stack first.
+func (v *RenderView) TopLayer() []Object {
+	return v.layers[1:]
 }
 
 func (v *RenderView) HasDirty(mask DirtyFlag) bool {
 	if v.Flags()&mask != 0 {
 		return true
 	}
-	for _, overlay := range v.overlays {
+	for _, overlay := range v.layers[1:] {
 		if overlay.Flags()&mask != 0 {
 			return true
 		}
@@ -498,9 +505,11 @@ func (v *RenderView) DragGhost() (Object, layout.Point, float32, bool) {
 	return ghost.object, ghost.origin, ghost.opacity, ghost.object != nil
 }
 
-// SetOverlays replaces the list of overlay render trees.
-func (v *RenderView) SetOverlays(overlays []Object) {
-	v.overlays = overlays
+// SetTopLayer replaces the top-layer roots while keeping the view as the
+// first layer. It reuses the layer slice's capacity.
+func (v *RenderView) SetTopLayer(roots []Object) {
+	clear(v.layers[1:])
+	v.layers = append(v.layers[:1], roots...)
 	v.MarkDirty(DirtyLayout | DirtyPaint)
 }
 
@@ -548,7 +557,7 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 	if !ok {
 		return
 	}
-	for _, overlay := range rv.Overlays() {
+	for _, overlay := range rv.TopLayer() {
 		comp := overlay.LayoutStyle()
 		avail := viewport
 		if comp != nil {

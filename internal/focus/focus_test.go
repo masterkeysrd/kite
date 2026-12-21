@@ -110,9 +110,6 @@ func (o *testObject) ActiveScope() *dom.FocusScope              { return nil }
 func (o *testObject) FocusNext() bool                           { return false }
 func (o *testObject) FocusPrev() bool                           { return false }
 func (o *testObject) QuerySelector(selector string) dom.Element { return nil }
-func (o *testObject) ShowOverlay(el dom.Element, zIndex int)    {}
-func (o *testObject) HideOverlay(el dom.Element)                {}
-func (o *testObject) Overlays() iter.Seq[dom.Element]           { return nil }
 func (o *testObject) Selection() dom.Selection                  { return nil }
 func (o *testObject) CreateRange() dom.Range                    { return nil }
 

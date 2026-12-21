@@ -2,7 +2,6 @@ package layout
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Node is the layout engine's view of a render object. It provides the
@@ -112,8 +111,8 @@ func IsInlineLevel(node Node) bool {
 	return comp.Display == DisplayInline || comp.Display == DisplayInlineBlock || comp.Display == DisplayInlineFlex
 }
 
+// OverlayLever marks a node as a top-layer overlay and reports the bounds of
+// the anchor it is positioned against, or false when it has none.
 type OverlayLever interface {
 	AnchorBounds() (Rect, bool)
-	Placement() geom.Placement
-	Flip() bool
 }

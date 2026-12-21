@@ -188,10 +188,8 @@ func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
 	for cur.Parent() != nil {
 		cur = cur.Parent()
 	}
-	if cur == tree {
-		return true
-	}
-	return slices.Contains(tree.Overlays(), cur)
+
+	return slices.Contains(tree.Layers(), cur)
 }
 
 func (p *PaintEngine) evalAnimation(node layout.Node, s *style.Computed) (style.Computed, bool) {

@@ -4,15 +4,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 type mockOverlayNode struct {
 	mockNode
-	anchor    *mockAnchor
-	placement geom.Placement
-	flip      bool
+	anchor *mockAnchor
 }
 
 func (m *mockOverlayNode) AnchorBounds() (layout.Rect, bool) {
@@ -21,9 +18,7 @@ func (m *mockOverlayNode) AnchorBounds() (layout.Rect, bool) {
 	}
 	return m.anchor.rect, true
 }
-func (m *mockOverlayNode) Placement() geom.Placement { return m.placement }
-func (m *mockOverlayNode) Flip() bool                { return m.flip }
-func (m *mockOverlayNode) LogicalNode() dom.Node     { return m }
+func (m *mockOverlayNode) LogicalNode() dom.Node { return m }
 
 type mockAnchor struct {
 	mockNode
@@ -55,12 +50,14 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 		mockNode: mockNode{
 			style: &layout.Style{
 				Display: layout.DisplayInlineBlock,
+				Anchor: layout.NewAnchorPosition(
+					layout.PositionAreaTopStart,
+					layout.AnchorFallbackFlipBlock,
+				),
 			},
 			firstChild: content,
 		},
-		anchor:    anchorV,
-		placement: geom.PlacementTop,
-		flip:      true,
+		anchor: anchorV,
 	}
 
 	algoV := layout.GetAlgorithm(nodeV)
@@ -150,40 +147,55 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 	}
 
 	tests := []struct {
-		name      string
-		anchor    layout.Rect
-		placement geom.Placement
-		expected  layout.Point
+		name     string
+		anchor   layout.Rect
+		position layout.AnchorPosition
+		expected layout.Point
 	}{
 		{
-			name:      "Vertical flip to Bottom (more space)",
-			anchor:    layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)},
-			placement: geom.PlacementTop,
-			expected:  layout.Pt(10, 7), // anchor.Y + anchor.H
+			name:   "Vertical flip to Bottom (more space)",
+			anchor: layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)},
+			position: layout.NewAnchorPosition(
+				layout.PositionAreaTopStart,
+				layout.AnchorFallbackFlipBlock,
+			),
+			expected: layout.Pt(10, 7), // anchor.Y + anchor.H
 		},
 		{
-			name:      "Vertical flip to Top (more space)",
-			anchor:    layout.Rect{Origin: layout.Pt(10, 15), Size: layout.Sz(10, 2)},
-			placement: geom.PlacementBottom,
-			expected:  layout.Pt(10, 5), // anchor.Y - content.H
+			name:   "Vertical flip to Top (more space)",
+			anchor: layout.Rect{Origin: layout.Pt(10, 15), Size: layout.Sz(10, 2)},
+			position: layout.NewAnchorPosition(
+				layout.PositionAreaBottomStart,
+				layout.AnchorFallbackFlipBlock,
+			),
+			expected: layout.Pt(10, 5), // anchor.Y - content.H
 		},
 		{
-			name:      "Horizontal flip to Right (more space)",
-			anchor:    layout.Rect{Origin: layout.Pt(5, 10), Size: layout.Sz(2, 10)},
-			placement: geom.PlacementLeft,
-			expected:  layout.Pt(7, 10), // anchor.X + anchor.W
+			name:   "Horizontal flip to Right (more space)",
+			anchor: layout.Rect{Origin: layout.Pt(5, 10), Size: layout.Sz(2, 10)},
+			position: layout.NewAnchorPosition(
+				layout.PositionAreaLeftStart,
+				layout.AnchorFallbackFlipInline,
+			),
+			expected: layout.Pt(7, 10), // anchor.X + anchor.W
 		},
 		{
-			name:      "Horizontal flip to Left (more space)",
-			anchor:    layout.Rect{Origin: layout.Pt(65, 10), Size: layout.Sz(2, 10)},
-			placement: geom.PlacementRight,
-			expected:  layout.Pt(67, 10), // Does not flip because it fits at Right.
+			name:   "Horizontal flip to Left (more space)",
+			anchor: layout.Rect{Origin: layout.Pt(65, 10), Size: layout.Sz(2, 10)},
+			position: layout.NewAnchorPosition(
+				layout.PositionAreaRightStart,
+				layout.AnchorFallbackFlipInline,
+			),
+			expected: layout.Pt(67, 10), // Does not flip because it fits at Right.
 		},
 		{
-			name:      "Horizontal flip to Right (more space) when at right edge",
-			anchor:    layout.Rect{Origin: layout.Pt(75, 10), Size: layout.Sz(2, 10)},
-			placement: geom.PlacementRight,
-			expected:  layout.Pt(65, 10), // Still flips to Left because Right overflows.
+			name:   "Horizontal flip to Right (more space) when at right edge",
+			anchor: layout.Rect{Origin: layout.Pt(75, 10), Size: layout.Sz(2, 10)},
+			position: layout.NewAnchorPosition(
+				layout.PositionAreaRightStart,
+				layout.AnchorFallbackFlipInline,
+			),
+			expected: layout.Pt(65, 10), // Still flips to Left because Right overflows.
 		},
 	}
 
@@ -195,12 +207,11 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 					mockNode: mockNode{
 						style: &layout.Style{
 							Display: layout.DisplayInlineBlock,
+							Anchor:  tt.position,
 						},
 						firstChild: content,
 					},
-					anchor:    &mockAnchor{rect: tt.anchor},
-					placement: tt.placement,
-					flip:      true,
+					anchor: &mockAnchor{rect: tt.anchor},
 				},
 			}
 
@@ -262,9 +273,12 @@ func TestOverlayAlgorithm_ShrinkWrapRespectsChildMinWidth(t *testing.T) {
 				style:      &overlayStyle,
 				firstChild: panel,
 			},
-			anchor:    &mockAnchor{rect: layout.Rect{Origin: layout.Pt(20, 0), Size: layout.Sz(40, 24)}},
-			placement: geom.PlacementBottom,
-			flip:      true,
+			anchor: &mockAnchor{
+				rect: layout.Rect{
+					Origin: layout.Pt(20, 0),
+					Size:   layout.Sz(40, 24),
+				},
+			},
 		},
 	}
 
@@ -516,15 +530,71 @@ func TestOverlayAnchorPositionBestFitAndClamp(t *testing.T) {
 	}
 }
 
-func TestOverlayAnchorPositionKeepsPlacementWhenAreaIsAuto(t *testing.T) {
-	anchor := layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)}
-	node, space := anchorOverlay(anchor, layout.AnchorPosition{})
-	node.placement = geom.PlacementBottom
+func TestOverlayAnchorPositionDefaultsBelowAnchorWhenAreaIsAuto(t *testing.T) {
+	tests := []struct {
+		name   string
+		anchor layout.Rect
+		want   layout.Point
+	}{
+		{
+			name:   "sits below the anchor",
+			anchor: layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)},
+			want:   layout.Pt(10, 7),
+		},
+		{
+			name:   "flips above the anchor on overflow",
+			anchor: layout.Rect{Origin: layout.Pt(10, 18), Size: layout.Sz(10, 2)},
+			want:   layout.Pt(10, 8),
+		},
+	}
 
-	layout.GetAlgorithm(node).Layout(nil, node, space)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := anchorOverlayOffset(tt.anchor, layout.AnchorPosition{})
+			if got != tt.want {
+				t.Fatalf("offset = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
 
-	if want := layout.Pt(10, 7); node.offset != want {
-		t.Fatalf("offset = %v, want legacy placement %v", node.offset, want)
+func TestOverlayLaysOutByItsOwnDisplay(t *testing.T) {
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).
+		SetContainingSpace(viewport).
+		SetContainerSpace(viewport).
+		ToConstraintSpace()
+
+	second := &mockNode{style: &layout.Style{Width: layout.Length(6), Height: layout.Length(3)}}
+	first := &mockNode{
+		style:       &layout.Style{Width: layout.Length(4), Height: layout.Length(3)},
+		nextSibling: second,
+	}
+	style := layout.DefaultStyle()
+	style.Display = layout.DisplayInlineFlex
+	style.FlexDirection = layout.FlexRow
+	style.Anchor = layout.NewAnchorPosition(layout.PositionAreaBottomStart)
+	node := &capturedOffsetNode{
+		mockOverlayNode: mockOverlayNode{
+			mockNode: mockNode{style: &style, firstChild: first},
+			anchor: &mockAnchor{
+				rect: layout.Rect{Origin: layout.Pt(12, 3), Size: layout.Sz(8, 2)},
+			},
+		},
+	}
+
+	frag := layout.GetAlgorithm(node).Layout(testCellContext(), node, space)
+
+	if len(frag.Children) != 2 {
+		t.Fatalf("overlay children = %d, want 2", len(frag.Children))
+	}
+	firstOffset := frag.Children[0].Offset
+	secondOffset := frag.Children[1].Offset
+	if firstOffset.Y != secondOffset.Y || secondOffset.X <= firstOffset.X {
+		t.Fatalf("children offsets = %v, %v, want a horizontal row", firstOffset, secondOffset)
+	}
+	if want := layout.Pt(12, 5); node.offset != want {
+		t.Fatalf("offset = %v, want anchor-relative %v", node.offset, want)
 	}
 }
 

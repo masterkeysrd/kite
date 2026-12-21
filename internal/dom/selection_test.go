@@ -290,7 +290,7 @@ func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 	overlay := doc.CreateElement("div")
 	t2 := doc.CreateTextNode("World") // 5 bytes: 5-10
 	overlay.AppendChild(t2)
-	doc.ShowOverlay(overlay, 1)
+	AddTopLayer(doc, overlay, 1)
 
 	// Invalidate to make sure caches are clean
 	doc.InvalidateTextNodeCache()
@@ -363,7 +363,7 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 	overlay := doc.CreateElement("div")
 	to := doc.CreateTextNode("World") // 5 bytes
 	overlay.AppendChild(to)
-	doc.ShowOverlay(overlay, 1)
+	AddTopLayer(doc, overlay, 1)
 
 	// Cache should be invalidated by ShowOverlay.
 	// t1 is bytes 0-5, to is bytes 5-10.

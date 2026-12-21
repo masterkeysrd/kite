@@ -310,7 +310,11 @@ func TestW3CElementsFromPointOverlay(t *testing.T) {
 		p.mount(base)
 
 		overlay := p.owned(viewBox{w: 6, h: 3})
-		p.doc.ShowOverlay(overlay, 1)
+		overlay.SetPopover(dom.PopoverManual)
+		p.doc.Body().AppendChild(overlay)
+		if err := overlay.ShowPopover(dom.PopoverOptions{}); err != nil {
+			t.Fatalf("ShowPopover: %v", err)
+		}
 		p.flush()
 
 		cx, cy := centerOf(p.rect(t, overlay))
@@ -324,7 +328,9 @@ func TestW3CElementsFromPointOverlay(t *testing.T) {
 			t.Errorf("stack overlay=%d base=%d, want the overlay first then the base", top, below)
 		}
 
-		p.doc.HideOverlay(overlay)
+		if err := overlay.HidePopover(); err != nil {
+			t.Fatalf("HidePopover: %v", err)
+		}
 		p.flush()
 
 		if got := p.doc.ElementFromPoint(cx, cy); got == overlay {

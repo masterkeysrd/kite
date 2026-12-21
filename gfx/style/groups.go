@@ -1108,6 +1108,12 @@ const (
 	pseudoIndeterminate
 	pseudoDisabled
 	pseudoSelection
+	pseudoPopoverOpen
+	pseudoModal
+	pseudoOpen
+	pseudoValid
+	pseudoInvalid
+	pseudoUserInvalid
 )
 
 // pseudoStyles is a cold, copy-on-write group for interaction and selection
@@ -1123,6 +1129,12 @@ type pseudoStyles struct {
 	indeterminate *Style
 	disabled      *Style
 	selection     *Style
+	popoverOpen   *Style
+	modal         *Style
+	open          *Style
+	valid         *Style
+	invalid       *Style
+	userInvalid   *Style
 	set           uint16
 }
 
@@ -1156,6 +1168,24 @@ func pseudoMergeChanges(a, b *pseudoStyles) bool {
 		return true
 	}
 	if s&pseudoSelection != 0 && a.selection != b.selection {
+		return true
+	}
+	if s&pseudoPopoverOpen != 0 && a.popoverOpen != b.popoverOpen {
+		return true
+	}
+	if s&pseudoModal != 0 && a.modal != b.modal {
+		return true
+	}
+	if s&pseudoOpen != 0 && a.open != b.open {
+		return true
+	}
+	if s&pseudoValid != 0 && a.valid != b.valid {
+		return true
+	}
+	if s&pseudoInvalid != 0 && a.invalid != b.invalid {
+		return true
+	}
+	if s&pseudoUserInvalid != 0 && a.userInvalid != b.userInvalid {
 		return true
 	}
 	return false
@@ -1211,6 +1241,24 @@ func (p *pseudoStyles) merge(o *pseudoStyles) {
 	if s&pseudoSelection != 0 {
 		p.selection = o.selection
 	}
+	if s&pseudoPopoverOpen != 0 {
+		p.popoverOpen = o.popoverOpen
+	}
+	if s&pseudoModal != 0 {
+		p.modal = o.modal
+	}
+	if s&pseudoOpen != 0 {
+		p.open = o.open
+	}
+	if s&pseudoValid != 0 {
+		p.valid = o.valid
+	}
+	if s&pseudoInvalid != 0 {
+		p.invalid = o.invalid
+	}
+	if s&pseudoUserInvalid != 0 {
+		p.userInvalid = o.userInvalid
+	}
 	p.set |= s
 }
 
@@ -1258,6 +1306,24 @@ func equalPseudo(a, b *pseudoStyles) bool {
 	if s&pseudoSelection != 0 && !equalStylePtr(a.selection, b.selection) {
 		return false
 	}
+	if s&pseudoPopoverOpen != 0 && !equalStylePtr(a.popoverOpen, b.popoverOpen) {
+		return false
+	}
+	if s&pseudoModal != 0 && !equalStylePtr(a.modal, b.modal) {
+		return false
+	}
+	if s&pseudoOpen != 0 && !equalStylePtr(a.open, b.open) {
+		return false
+	}
+	if s&pseudoValid != 0 && !equalStylePtr(a.valid, b.valid) {
+		return false
+	}
+	if s&pseudoInvalid != 0 && !equalStylePtr(a.invalid, b.invalid) {
+		return false
+	}
+	if s&pseudoUserInvalid != 0 && !equalStylePtr(a.userInvalid, b.userInvalid) {
+		return false
+	}
 	return true
 }
 
@@ -1290,6 +1356,12 @@ func (p *pseudoStyles) marshalJSON(m map[string]any) {
 	add(":indeterminate", pseudoIndeterminate, p.indeterminate)
 	add(":disabled", pseudoDisabled, p.disabled)
 	add("::selection", pseudoSelection, p.selection)
+	add(":popover-open", pseudoPopoverOpen, p.popoverOpen)
+	add(":modal", pseudoModal, p.modal)
+	add(":open", pseudoOpen, p.open)
+	add(":valid", pseudoValid, p.valid)
+	add(":invalid", pseudoInvalid, p.invalid)
+	add(":user-invalid", pseudoUserInvalid, p.userInvalid)
 	if len(pseudo) > 0 {
 		m["Pseudo"] = pseudo
 	}

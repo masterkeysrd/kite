@@ -416,53 +416,36 @@ func TestInstantiateAndUpdate(t *testing.T) {
 		}
 	})
 
-	t.Run("Overlay and Dialog instantiation and update", func(t *testing.T) {
-		overlayProps := ui.OverlayProps{
-			ID:        "over1",
-			ZIndex:    10,
-			Placement: geom.PlacementTop,
-			Flip:      true,
-		}
-		overlayNode := ui.Overlay(overlayProps, nil)
-		realOverlayHost, realOverlayRoot := mountRoot(t, overlayNode, doc)
-		realOverlay := realOverlayHost.(*element.OverlayElement)
+	t.Run("Dialog instantiation and update", func(t *testing.T) {
+		container := doc.CreateElement("box")
+		doc.Body().AppendChild(container)
+		realDialogRoot := ui.CreateRoot(container)
+		t.Cleanup(realDialogRoot.Unmount)
+		realDialogRoot.Render(ui.Dialog(ui.DialogProps{ID: "dial1", Open: true, Modal: true}, nil))
+		realDialog := container.FirstChild().(*element.DialogElement)
 
-		if realOverlay.Placement() != geom.PlacementTop {
-			t.Errorf("expected overlay placement top")
+		if !realDialog.Open() {
+			t.Fatal("expected the dialog to open from the Open prop")
 		}
 
-		newOverlayProps := ui.OverlayProps{
-			ID:        "over1",
-			ZIndex:    20,
-			Placement: geom.PlacementBottom,
-			Flip:      false,
-		}
-		newOverlayNode := ui.Overlay(newOverlayProps, nil)
-		realOverlayRoot.Render(newOverlayNode)
+		closedBy := dom.DialogClosedByAny
+		realDialogRoot.Render(ui.Dialog(ui.DialogProps{
+			ID:          "dial1",
+			Open:        false,
+			ClosedBy:    closedBy,
+			ReturnValue: "done",
+		}, nil))
 
-		if realOverlay.Placement() != geom.PlacementBottom {
-			t.Errorf("expected updated overlay placement bottom")
+		if realDialog.Open() {
+			t.Error("expected the dialog to close when Open turns false")
 		}
 
-		// Dialog
-		dialogProps := ui.DialogProps{
-			ID:     "dial1",
-			ZIndex: 50,
+		if realDialog.ClosedBy() != closedBy {
+			t.Errorf("ClosedBy = %v, want %v", realDialog.ClosedBy(), closedBy)
 		}
-		dialogNode := ui.Dialog(dialogProps, nil)
-		realDialogHost, realDialogRoot := mountRoot(t, dialogNode, doc)
-		realDialog := realDialogHost.(*element.DialogElement)
 
-		newDialogProps := ui.DialogProps{
-			ID:     "dial1",
-			ZIndex: 100,
-		}
-		newDialogNode := ui.Dialog(newDialogProps, nil)
-		realDialogRoot.Render(newDialogNode)
-
-		dialVal := reflect.ValueOf(realDialog).Elem()
-		if dialVal.FieldByName("zIndex").Int() != 100 {
-			t.Errorf("expected dialog zIndex field to be updated to 100")
+		if realDialog.ReturnValue() != "done" {
+			t.Errorf("ReturnValue = %q, want done", realDialog.ReturnValue())
 		}
 	})
 }
@@ -797,7 +780,6 @@ func TestAttributesForwardingOnAllProps(t *testing.T) {
 		ui.Input(ui.InputProps{Attributes: attrs}),
 		ui.TextArea(ui.TextAreaProps{Attributes: attrs}),
 		ui.TD(ui.TDProps{Attributes: attrs}),
-		ui.Overlay(ui.OverlayProps{Attributes: attrs}, nil),
 		ui.Dialog(ui.DialogProps{Attributes: attrs}, nil),
 		ui.Form(ui.FormProps{Attributes: attrs}),
 	}

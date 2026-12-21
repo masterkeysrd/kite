@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/masterkeysrd/kite/core/promise"
 	stdcolor "image/color"
 	"os"
 	"path/filepath"
@@ -17,8 +16,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/masterkeysrd/kite/core/clipboard"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/headless"
@@ -361,7 +362,11 @@ func TestTextQueriesAndOverlays(t *testing.T) {
 	overlay := element.Box().WithID("modal").AddChild(
 		element.Span("Overlay Notice").WithID("overlay-text"),
 	)
-	env.ShowOverlay(overlay, 10)
+	overlay.SetPopover(dom.PopoverManual)
+	root.AddChild(overlay)
+	if err := overlay.ShowPopover(dom.PopoverOptions{}); err != nil {
+		t.Fatalf("ShowPopover: %v", err)
+	}
 	env.Flush()
 
 	// QueryAllByText returns deepest matches with exact trimmed matches first.

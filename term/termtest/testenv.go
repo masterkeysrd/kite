@@ -322,22 +322,22 @@ func (e *Environment) ScrollTo(el dom.Element, x, y float32) {
 
 // ShowOverlay adds el to the top layer at the specified z-index.
 func (e *Environment) ShowOverlay(el dom.Element, zIndex int) {
-	e.App.Document().ShowOverlay(el, zIndex)
+	internaldom.AddTopLayer(e.App.Document(), el, zIndex)
 }
 
 // HideOverlay removes el from the top layer.
 func (e *Environment) HideOverlay(el dom.Element) {
-	e.App.Document().HideOverlay(el)
+	internaldom.RemoveTopLayer(e.App.Document(), el)
 }
 
 // Overlays returns an iterator over all active overlays.
 func (e *Environment) Overlays() iter.Seq[dom.Element] {
-	return e.App.Document().Overlays()
+	return internaldom.TopLayer(e.App.Document())
 }
 
 // QueryOverlay returns the first element matching the selector in any active overlay.
 func (e *Environment) QueryOverlay(selector string) dom.Element {
-	for overlay := range e.App.Document().Overlays() {
+	for overlay := range internaldom.TopLayer(e.App.Document()) {
 		if found := overlay.QuerySelector(selector); found != nil {
 			return found
 		}

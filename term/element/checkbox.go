@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/validity"
 )
 
 // CheckboxElement implements a toggleable checkbox component.
@@ -15,6 +16,8 @@ type CheckboxElement struct {
 	uncheckedGlyph string
 	checkedGlyph   string
 	uaText         dom.TextNode
+
+	validityState
 
 	name     string
 	disabled bool
@@ -40,6 +43,9 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 		Default:   &userSelectNoneStyle,
 		Intrinsic: &displayInlineBlockStyle,
 	})
+
+	validity.Bind(&c.validityState, c, c.validityControl)
+	validity.Watch(&c.validityState)
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	c.uaText = doc.CreateTextNode(c.currentGlyph())

@@ -121,9 +121,9 @@ func TestIsInertWithModal(t *testing.T) {
 	popover.AppendChild(popoverChild)
 	doc.Body().AppendChild(below)
 
-	doc.ShowOverlay(below, 0)
-	doc.ShowOverlay(modal, 5)
-	doc.ShowOverlay(popover, 10)
+	AddTopLayer(doc, below, 0)
+	AddTopLayer(doc, modal, 5)
+	AddTopLayer(doc, popover, 10)
 	PushModal(doc, modal)
 
 	tests := []struct {

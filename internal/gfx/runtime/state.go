@@ -171,6 +171,33 @@ func (r documentRuntime) PointerCaptureLeaving(subtree dom.Node) {
 	e.sched.QueueMicrotask(func() { e.deliver(e.doc, lost) })
 }
 
+func (r documentRuntime) ShowPopover(el dom.Element, opts dom.PopoverOptions) error {
+	return r.window.popovers.ShowPopover(el, opts)
+}
+
+func (r documentRuntime) HidePopover(el dom.Element) error {
+	return r.window.popovers.HidePopover(el)
+}
+
+func (r documentRuntime) TogglePopover(
+	el dom.Element,
+	opts dom.TogglePopoverOptions,
+) (bool, error) {
+	return r.window.popovers.TogglePopover(el, opts)
+}
+
+func (r documentRuntime) IsPopoverOpen(el dom.Element) bool {
+	return r.window.popovers.IsPopoverOpen(el)
+}
+
+func (r documentRuntime) PopoverSource(el dom.Element) dom.Element {
+	return r.window.popovers.PopoverSource(el)
+}
+
+func (r documentRuntime) PopoverLeaving(subtree dom.Node) {
+	r.window.popovers.PopoverLeaving(subtree)
+}
+
 // BindHost assigns the public event target before the first loop turn.
 func BindHost(e *Window, target dom.Host) {
 	r := documentRuntime{

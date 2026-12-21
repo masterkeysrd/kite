@@ -7,7 +7,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -34,6 +33,9 @@ type ButtonProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -58,6 +60,14 @@ type ButtonProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -109,6 +119,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -121,6 +132,9 @@ func (p ButtonProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -174,6 +188,9 @@ type TextInputProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -198,6 +215,14 @@ type TextInputProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -257,6 +282,7 @@ func (p TextInputProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -269,6 +295,9 @@ func (p TextInputProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -300,146 +329,6 @@ func (p TextInputProps) withStyle(s style.Style) TextInputProps {
 	return p
 }
 
-// OverlayProps configures a [Overlay] element.
-type OverlayProps struct {
-	// Key identifies this element among its siblings during reconciliation.
-	Key string
-	// ID identifies the element in the document.
-	ID string
-	// Class sets the element's class attribute.
-	Class string
-	// Role sets the element's accessibility role.
-	Role string
-	// AccessibleLabel names the element for assistive technology.
-	AccessibleLabel string
-	// Aria declares typed ARIA attributes. Name the element with
-	// AccessibleLabel and set the role with Role.
-	Aria dom.AriaProps
-	// Style supplies the element's author-defined style.
-	Style style.Style
-	// Hidden hides the element from view.
-	Hidden bool
-	// Inert makes the element and its subtree ignore pointer, focus,
-	// selection and accessibility interaction.
-	Inert bool
-	// Disabled sets the disabled state on elements that support it.
-	Disabled bool
-	// Ref receives the underlying host element.
-	Ref kitex.RefSetter
-	// OnClick handles click events.
-	OnClick func(*event.MouseEvent)
-	// OnKeyDown handles key presses.
-	OnKeyDown func(*event.KeyEvent)
-	// OnMouseDown handles mouse button presses.
-	OnMouseDown func(*event.MouseEvent)
-	// OnMouseUp handles mouse button releases.
-	OnMouseUp func(*event.MouseEvent)
-	// OnWheel handles wheel input.
-	OnWheel func(*event.WheelEvent)
-	// OnFocus runs when the element gains focus.
-	OnFocus func(*event.FocusEvent)
-	// OnBlur runs when the element loses focus.
-	OnBlur func(*event.FocusEvent)
-	// OnBeforeInput handles cancelable beforeinput events.
-	OnBeforeInput func(*event.InputEvent)
-	// OnInput handles input events.
-	OnInput func(*event.InputEvent)
-	// OnScroll handles scroll events.
-	OnScroll func(*event.ScrollEvent)
-	// Draggable makes the element a drag source.
-	Draggable bool
-	// OnPointerDown handles pointer presses.
-	OnPointerDown func(*event.PointerEvent)
-	// OnPointerMove handles pointer movement.
-	OnPointerMove func(*event.PointerEvent)
-	// OnPointerUp handles pointer releases.
-	OnPointerUp func(*event.PointerEvent)
-	// OnPointerCancel handles canceled pointer interactions.
-	OnPointerCancel func(*event.PointerEvent)
-	// OnPointerEnter handles the pointer entering the element (does not bubble).
-	OnPointerEnter func(*event.PointerEvent)
-	// OnPointerLeave handles the pointer leaving the element (does not bubble).
-	OnPointerLeave func(*event.PointerEvent)
-	// OnPointerOver handles bubbling pointer-over events.
-	OnPointerOver func(*event.PointerEvent)
-	// OnPointerOut handles bubbling pointer-out events.
-	OnPointerOut func(*event.PointerEvent)
-	// OnGotPointerCapture runs when the element captures the pointer.
-	OnGotPointerCapture func(*event.PointerEvent)
-	// OnLostPointerCapture runs when the element loses pointer capture.
-	OnLostPointerCapture func(*event.PointerEvent)
-	// OnDragStart handles the start of a drag on this source.
-	OnDragStart func(*event.DragEvent)
-	// OnDrag handles repeated drag events on the source.
-	OnDrag func(*event.DragEvent)
-	// OnDragEnter handles a drag entering the element.
-	OnDragEnter func(*event.DragEvent)
-	// OnDragOver handles a drag over the element; preventing it allows a drop.
-	OnDragOver func(*event.DragEvent)
-	// OnDragLeave handles a drag leaving the element.
-	OnDragLeave func(*event.DragEvent)
-	// OnDrop handles a drop on the element.
-	OnDrop func(*event.DragEvent)
-	// OnDragEnd handles the end of a drag on the source.
-	OnDragEnd func(*event.DragEvent)
-	// Config sets the overlay anchor, placement, flipping, and stacking order.
-	Config element.OverlayConfig
-}
-
-func (p OverlayProps) elementProps() ElementProps {
-	return ElementProps{
-		Key:                  p.Key,
-		ID:                   p.ID,
-		Class:                p.Class,
-		Role:                 p.Role,
-		AccessibleLabel:      p.AccessibleLabel,
-		Aria:                 p.Aria,
-		Style:                p.Style,
-		Hidden:               p.Hidden,
-		Inert:                p.Inert,
-		Disabled:             p.Disabled,
-		Ref:                  p.Ref,
-		OnClick:              p.OnClick,
-		OnKeyDown:            p.OnKeyDown,
-		OnMouseDown:          p.OnMouseDown,
-		OnMouseUp:            p.OnMouseUp,
-		OnWheel:              p.OnWheel,
-		OnFocus:              p.OnFocus,
-		OnBlur:               p.OnBlur,
-		OnBeforeInput:        p.OnBeforeInput,
-		OnInput:              p.OnInput,
-		OnScroll:             p.OnScroll,
-		Draggable:            p.Draggable,
-		OnPointerDown:        p.OnPointerDown,
-		OnPointerMove:        p.OnPointerMove,
-		OnPointerUp:          p.OnPointerUp,
-		OnPointerCancel:      p.OnPointerCancel,
-		OnPointerEnter:       p.OnPointerEnter,
-		OnPointerLeave:       p.OnPointerLeave,
-		OnPointerOver:        p.OnPointerOver,
-		OnPointerOut:         p.OnPointerOut,
-		OnGotPointerCapture:  p.OnGotPointerCapture,
-		OnLostPointerCapture: p.OnLostPointerCapture,
-		OnDragStart:          p.OnDragStart,
-		OnDrag:               p.OnDrag,
-		OnDragEnter:          p.OnDragEnter,
-		OnDragOver:           p.OnDragOver,
-		OnDragLeave:          p.OnDragLeave,
-		OnDrop:               p.OnDrop,
-		OnDragEnd:            p.OnDragEnd,
-	}
-}
-
-// HostRef returns the ref setter for the host element.
-func (p OverlayProps) HostRef() kitex.RefSetter {
-	return p.Ref
-}
-
-func (p OverlayProps) withStyle(s style.Style) OverlayProps {
-	p.Style = s
-	return p
-}
-
 // ImageProps configures a [Image] element.
 type ImageProps struct {
 	// Key identifies this element among its siblings during reconciliation.
@@ -462,6 +351,9 @@ type ImageProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -486,6 +378,14 @@ type ImageProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -537,6 +437,7 @@ func (p ImageProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -549,6 +450,9 @@ func (p ImageProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -603,6 +507,9 @@ type TableCellProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -627,6 +534,14 @@ type TableCellProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -680,6 +595,7 @@ func (p TableCellProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -692,6 +608,9 @@ func (p TableCellProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -746,6 +665,9 @@ type LabelProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -770,6 +692,14 @@ type LabelProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -822,6 +752,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -834,6 +765,9 @@ func (p LabelProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -888,6 +822,9 @@ type CheckboxProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -912,6 +849,14 @@ type CheckboxProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -968,6 +913,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -980,6 +926,9 @@ func (p CheckboxProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1034,6 +983,9 @@ type RadioGroupProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1058,6 +1010,14 @@ type RadioGroupProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1114,6 +1074,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1126,6 +1087,9 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1180,6 +1144,9 @@ type RadioProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1204,6 +1171,14 @@ type RadioProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1257,6 +1232,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1269,6 +1245,9 @@ func (p RadioProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1323,6 +1302,9 @@ type ProgressProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1347,6 +1329,14 @@ type ProgressProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1405,6 +1395,7 @@ func (p ProgressProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1417,6 +1408,9 @@ func (p ProgressProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1471,6 +1465,9 @@ type DialogProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1495,6 +1492,14 @@ type DialogProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1531,11 +1536,24 @@ type DialogProps struct {
 	OnDrop func(*event.DragEvent)
 	// OnDragEnd handles the end of a drag on the source.
 	OnDragEnd func(*event.DragEvent)
-	// ZIndex is the dialog's stacking order among overlays. Zero means 1000.
+	// Open shows the dialog while true and closes it while false. A dialog
+	// is closed until Open is true. The prop is applied when it changes.
+	Open bool
+	// Modal opens the dialog in the top layer with the rest of the document
+	// inert. A non-modal dialog stays in the normal flow.
+	Modal bool
+	// ClosedBy picks which user actions close the dialog.
+	ClosedBy dom.DialogClosedBy
+	// ReturnValue is the dialog's return value, reported with close.
+	ReturnValue string
+	// ZIndex is the modal dialog's stacking order among overlays. Zero means
+	// 1000.
 	ZIndex int
-	// OnCancel runs when the user presses Escape or clicks the dimmed area
-	// around the content. The dialog stays open until you stop rendering it.
-	OnCancel func()
+	// OnCancel runs when the user asks to close the dialog, with Escape or a
+	// click on the backdrop. Preventing the event keeps the dialog open.
+	OnCancel func(event.Event)
+	// OnClose runs after the dialog closed. Set Open to false here.
+	OnClose func(event.Event)
 }
 
 func (p DialogProps) elementProps() ElementProps {
@@ -1549,6 +1567,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1561,6 +1580,9 @@ func (p DialogProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1615,6 +1637,9 @@ type TextAreaProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1639,6 +1664,14 @@ type TextAreaProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1696,6 +1729,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1708,6 +1742,9 @@ func (p TextAreaProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1762,6 +1799,9 @@ type SelectProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1786,6 +1826,14 @@ type SelectProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1844,6 +1892,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1856,6 +1905,9 @@ func (p SelectProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,
@@ -1910,6 +1962,9 @@ type SelectOptionProps struct {
 	// Inert makes the element and its subtree ignore pointer, focus,
 	// selection and accessibility interaction.
 	Inert bool
+	// Popover makes the element a popover of the given mode. A popover is
+	// hidden until ShowPopover or TogglePopover shows it in the top layer.
+	Popover dom.PopoverMode
 	// Disabled sets the disabled state on elements that support it.
 	Disabled bool
 	// Ref receives the underlying host element.
@@ -1934,6 +1989,14 @@ type SelectOptionProps struct {
 	OnInput func(*event.InputEvent)
 	// OnScroll handles scroll events.
 	OnScroll func(*event.ScrollEvent)
+	// OnBeforeToggle handles beforetoggle events before a popover opens or
+	// closes. Preventing the default of an opening event keeps it closed.
+	OnBeforeToggle func(*event.ToggleEvent)
+	// OnToggle handles toggle events after a popover opened or closed.
+	OnToggle func(*event.ToggleEvent)
+	// OnInvalid handles invalid events when a control fails constraint
+	// validation. Preventing the default keeps ReportValidity from focusing it.
+	OnInvalid func(event.Event)
 	// Draggable makes the element a drag source.
 	Draggable bool
 	// OnPointerDown handles pointer presses.
@@ -1987,6 +2050,7 @@ func (p SelectOptionProps) elementProps() ElementProps {
 		Style:                p.Style,
 		Hidden:               p.Hidden,
 		Inert:                p.Inert,
+		Popover:              p.Popover,
 		Disabled:             p.Disabled,
 		Ref:                  p.Ref,
 		OnClick:              p.OnClick,
@@ -1999,6 +2063,9 @@ func (p SelectOptionProps) elementProps() ElementProps {
 		OnBeforeInput:        p.OnBeforeInput,
 		OnInput:              p.OnInput,
 		OnScroll:             p.OnScroll,
+		OnBeforeToggle:       p.OnBeforeToggle,
+		OnToggle:             p.OnToggle,
+		OnInvalid:            p.OnInvalid,
 		Draggable:            p.Draggable,
 		OnPointerDown:        p.OnPointerDown,
 		OnPointerMove:        p.OnPointerMove,

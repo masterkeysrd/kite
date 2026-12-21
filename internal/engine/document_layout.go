@@ -94,13 +94,6 @@ func (dl *DocumentLayout[S, C, Surf]) EnsureFreshLayout() {
 	dl.pipeline.EnsureFreshLayout()
 }
 
-func (dl *DocumentLayout[S, C, Surf]) rootOffset() layout.Point {
-	if offset := dl.pipeline.RootOffset; offset != nil {
-		return offset()
-	}
-	return layout.Point{}
-}
-
 // LayoutBounds returns the scrolled border box in layout quanta.
 func (dl *DocumentLayout[S, C, Surf]) LayoutBounds(n dom.Node) (layout.Rect, bool) {
 	rect, _, ok := dl.ScrolledBounds(n)
@@ -200,37 +193,64 @@ func (dl *DocumentLayout[S, C, Surf]) ByteOffsetAtPoint(n dom.Node, x, y float32
 func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) {
 	dl.EnsureFreshLayout()
 
-	// Check overlays first in reverse order (top-most overlay first)
 	point := layout.Pt(dl.unit(x), dl.unit(y))
-	overlays := dl.pipeline.View.Overlays()
-	for _, overlay := range slices.Backward(overlays) {
-		offset := overlay.Offset()
-		frag := overlay.Fragment()
+	layers := dl.pipeline.View.Layers()
+
+	for i, layer := range slices.Backward(layers) {
+		frag := layer.Fragment()
 		if frag == nil {
 			continue
 		}
-		bounds := layout.Rect{Origin: offset, Size: frag.Size}
-		if !bounds.Contains(point) {
-			continue
+
+		if i == 0 {
+			return dl.documentNodeAtPoint(layer, frag, point)
 		}
-		if node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, bounds, point); ok {
+
+		if node, runeOffset, ok := dl.topLayerNodeAtPoint(layer, frag, point); ok {
 			return node, runeOffset
-		}
-		if !hitEligible(overlay) {
-			continue
-		}
-		local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
-		byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
-		if ln := overlay.LogicalNode(); ln != nil && !internaldom.IsInert(ln) {
-			return internaldom.FindNodeAtByteOffset(ln, byteOffset)
 		}
 	}
 
-	root := dl.pipeline.View.Fragment()
-	if root == nil {
-		return nil, 0
+	return nil, 0
+}
+
+// topLayerNodeAtPoint resolves a text position inside one top-layer root. It
+// reports false when the point misses the layer or the layer cannot be hit.
+func (dl *DocumentLayout[S, C, Surf]) topLayerNodeAtPoint(
+	layer render.Object,
+	frag *layout.Fragment,
+	point layout.Point,
+) (dom.Node, int, bool) {
+	offset := layer.Offset()
+	bounds := layout.Rect{Origin: offset, Size: frag.Size}
+	if !bounds.Contains(point) {
+		return nil, 0, false
 	}
-	offset := dl.rootOffset()
+
+	if node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, bounds, point); ok {
+		return node, runeOffset, true
+	}
+
+	ln := layer.LogicalNode()
+	if !hitEligible(layer) || ln == nil || internaldom.IsInert(ln) {
+		return nil, 0, false
+	}
+
+	local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
+	byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
+	node, runeOffset := internaldom.FindNodeAtByteOffset(ln, byteOffset)
+
+	return node, runeOffset, true
+}
+
+// documentNodeAtPoint resolves the nearest text position in the main tree,
+// which is the fallback for points that miss every top-layer root.
+func (dl *DocumentLayout[S, C, Surf]) documentNodeAtPoint(
+	layer render.Object,
+	frag *layout.Fragment,
+	point layout.Point,
+) (dom.Node, int) {
+	offset := layer.Offset()
 	clip := layout.InfiniteRect()
 	if vp := dl.pipeline.View.ViewportSize(); vp.Width > 0 && vp.Height > 0 {
 		clip = layout.Rect{
@@ -238,11 +258,13 @@ func (dl *DocumentLayout[S, C, Surf]) NodeAtPoint(x, y float32) (dom.Node, int) 
 			Size:   layout.Size{Width: layout.Unit(vp.Width), Height: layout.Unit(vp.Height)},
 		}
 	}
-	if node, runeOffset, ok := dl.textPositionAtPoint(root, offset, clip, point); ok {
+
+	if node, runeOffset, ok := dl.textPositionAtPoint(frag, offset, clip, point); ok {
 		return node, runeOffset
 	}
+
 	local := layout.Pt(point.X-offset.X, point.Y-offset.Y)
-	byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(root, local)
+	byteOffset := dl.pipeline.TextHitTester.OffsetAtPoint(frag, local)
 	node, runeOffset := internaldom.FindNodeAtByteOffset(dl.pipeline.Document, byteOffset)
 	if node != nil && internaldom.IsInert(node) {
 		return nil, 0
@@ -419,29 +441,21 @@ func (dl *DocumentLayout[S, C, Surf]) ScrolledBounds(n dom.Node) (layout.Rect, l
 		path = append(path, curr)
 	}
 
-	for _, overlay := range dl.pipeline.View.Overlays() {
-		if frag := overlay.Fragment(); frag != nil {
-			scale := dl.pipeline.QuantumScale
-			rect, clip, found := layout.ScrolledBoundsAtScale(frag, ro, path, scale)
-			if found {
-				rect = rect.Translate(overlay.Offset())
-				clip = clip.Translate(overlay.Offset())
-				return rect, clip, true
-			}
+	for _, layer := range dl.pipeline.View.Layers() {
+		frag := layer.Fragment()
+		if frag == nil {
+			continue
+		}
+
+		rect, clip, found := layout.ScrolledBoundsAtScale(frag, ro, path, dl.pipeline.QuantumScale)
+		if found {
+			offset := layer.Offset()
+
+			return rect.Translate(offset), clip.Translate(offset), true
 		}
 	}
 
-	root := dl.pipeline.View.Fragment()
-	if root == nil {
-		return layout.Rect{}, layout.Rect{}, false
-	}
-	rect, clip, found := layout.ScrolledBoundsAtScale(root, ro, path, dl.pipeline.QuantumScale)
-	if found {
-		offset := dl.rootOffset()
-		rect = rect.Translate(offset)
-		clip = clip.Translate(offset)
-	}
-	return rect, clip, found
+	return layout.Rect{}, layout.Rect{}, false
 }
 
 // ViewportSize returns the viewport dimensions in logical units.
@@ -734,19 +748,14 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestInto(
 		}
 	}
 
-	// Walk overlays from the end (topmost) to start.
-	overlays := dl.pipeline.View.Overlays()
-	for _, ov := range slices.Backward(overlays) {
-		hit, covered := dl.hitTestPointFragment(ov.Fragment(), ov.Offset(), activeClip, &hctx)
+	for _, layer := range slices.Backward(p.View.Layers()) {
+		hit, covered := dl.hitTestPointFragment(layer.Fragment(), layer.Offset(), activeClip, &hctx)
 		if covered {
 			return hit
 		}
 	}
 
-	// Fall through to the main tree.
-	rootOff := dl.rootOffset()
-	hit, _ := dl.hitTestPointFragment(p.View.Fragment(), rootOff, activeClip, &hctx)
-	return hit
+	return PointHit{}
 }
 
 // hitLeaf records the hit of a childless fragment when it is eligible and

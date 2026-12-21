@@ -309,7 +309,16 @@ func (e *Window) deliver(n dom.Node, ev event.Event) (keyConsumed bool) {
 			}
 		}
 	}
+	if ev.Type() == event.EventPointerDown {
+		e.popovers.LightDismissDown(n)
+	}
+
 	internaldom.Dispatch(e.doc, ev, path)
+
+	if ev.Type() == event.EventPointerUp {
+		e.popovers.LightDismissUp(n)
+	}
+
 	if mouse, ok := ev.(*event.MouseEvent); ok {
 		e.selectionDrag.Handle(e.doc, e.layout, n, mouse)
 		e.drag.Press(n, mouse)

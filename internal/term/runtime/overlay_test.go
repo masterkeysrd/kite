@@ -3,6 +3,8 @@ package runtime_test
 import (
 	"strings"
 	"testing"
+
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
 func TestEngine_SyncOverlays(t *testing.T) {
@@ -11,13 +13,13 @@ func TestEngine_SyncOverlays(t *testing.T) {
 
 	doc := e.Document()
 	overlayEl := doc.CreateElement("dialog")
-	doc.ShowOverlay(overlayEl, 100)
+	internaldom.AddTopLayer(doc, overlayEl, 100)
 
 	// Trigger sync phase.
 	e.Frame()
 
 	rv := e.RenderView()
-	overlays := rv.Overlays()
+	overlays := rv.TopLayer()
 
 	if len(overlays) != 1 {
 		t.Fatalf("expected 1 overlay in RenderView, got %d", len(overlays))
@@ -33,10 +35,10 @@ func TestEngine_SyncOverlays(t *testing.T) {
 	}
 
 	// Hide overlay.
-	doc.HideOverlay(overlayEl)
+	internaldom.RemoveTopLayer(doc, overlayEl)
 	e.Frame()
 
-	overlays = rv.Overlays()
+	overlays = rv.TopLayer()
 	if len(overlays) != 0 {
 		t.Errorf("expected 0 overlays in RenderView after HideOverlay, got %d", len(overlays))
 	}
@@ -51,13 +53,13 @@ func TestEngine_SyncOverlaySubtree(t *testing.T) {
 	childEl := doc.CreateElement("span")
 	overlayEl.AppendChild(childEl)
 
-	doc.ShowOverlay(overlayEl, 100)
+	internaldom.AddTopLayer(doc, overlayEl, 100)
 
 	// Trigger sync phase.
 	e.Frame()
 
 	rv := e.RenderView()
-	overlays := rv.Overlays()
+	overlays := rv.TopLayer()
 
 	if len(overlays) != 1 {
 		t.Fatalf("expected 1 overlay in RenderView, got %d", len(overlays))
@@ -87,7 +89,7 @@ func TestEngine_OverlayNotRenderedInFlow(t *testing.T) {
 	overlayEl := doc.CreateElement("dialog")
 	parentEl.AppendChild(overlayEl)
 	doc.AppendChild(parentEl)
-	doc.ShowOverlay(overlayEl, 100)
+	internaldom.AddTopLayer(doc, overlayEl, 100)
 
 	e.Frame()
 
@@ -101,12 +103,12 @@ func TestEngine_OverlayNotRenderedInFlow(t *testing.T) {
 		}
 	}
 
-	overlays := e.RenderView().Overlays()
+	overlays := e.RenderView().TopLayer()
 	if len(overlays) != 1 || overlays[0].LogicalNode() != overlayEl {
 		t.Fatal("overlay should be present in the render view top layer")
 	}
 
-	doc.HideOverlay(overlayEl)
+	internaldom.RemoveTopLayer(doc, overlayEl)
 	e.Frame()
 
 	found := false
@@ -129,7 +131,7 @@ func TestEngine_SyncUnparentedOverlayTextMutation(t *testing.T) {
 	overlayEl := doc.CreateElement("box")
 	textNode := doc.CreateTextNode("Alpha: 128")
 	overlayEl.AppendChild(textNode)
-	doc.ShowOverlay(overlayEl, 100)
+	internaldom.AddTopLayer(doc, overlayEl, 100)
 
 	e.Frame()
 
