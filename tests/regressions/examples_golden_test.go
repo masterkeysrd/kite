@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/term/termtest"
@@ -303,7 +304,7 @@ func TestExampleOverlayGolden(t *testing.T) {
 		element.Box("Press 'o' to close me.").Style(style.S().Margin(1, 0, 0, 0).TextAlign(style.TextAlignCenter).Foreground(color.RGBA{R: 200, G: 200, B: 200, A: 255})),
 	).Style(style.S().Width(style.Cells(40)).Height(style.Cells(10)).Background(color.RGBA{R: 80, G: 40, B: 40, A: 255}).Border(style.DoubleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255})).Padding(1, 2).Margin(6, 20))
 
-	env.App.Document().ShowOverlay(overlayDialog, 100)
+	internaldom.AddTopLayer(env.App.Document(), overlayDialog, 100)
 	env.Flush()
 
 	env.MatchGolden(t, "example_overlay_opened")

@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/term/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
@@ -158,7 +157,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix: "autocomplete",
 		Title:    "Kitex Autocomplete Demo",
-		Subtitle: "Anchored ui.Overlay palette with live command filtering",
+		Subtitle: "Anchored popover palette with live command filtering",
 		Badge:    "KITE / AUTOCOMPLETE",
 	},
 		ui.Box.Style(s.Stage,
@@ -176,22 +175,63 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 					OnKeyDown:     onKeyDown,
 				}),
 				kx.If(showMenu, func() kx.Node {
-					return ui.Overlay(ui.OverlayProps{
-						Anchor:    inputRef.Current,
-						Placement: geom.PlacementBottom,
-						Flip:      true,
-						ZIndex:    100,
-					}, AutocompleteMenu.Props(AutocompleteMenuProps{
+					return AutocompletePopover.Props(AutocompletePopoverProps{
+						Anchor:   inputRef.Current,
 						Items:    filtered,
 						Selected: selectedIndex,
 						OnPick:   applySuggestion,
-					}))
+					})
 				}),
 				ui.Box.Style(s.Status,
 					kx.Text(statusText),
 				),
 			),
 		),
+	)
+})
+
+// AutocompletePopoverStyle holds the styles of AutocompletePopover.
+type AutocompletePopoverStyle struct {
+	Popover st.Style
+}
+
+var autocompletePopoverStyle = AutocompletePopoverStyle{
+	Popover: st.S().
+		Display(st.DisplayInlineBlock).
+		PositionArea(st.PositionAreaBottomStart).
+		PositionTryFallbacks(st.AnchorFallbackFlipBlock),
+}
+
+// AutocompletePopoverProps configures AutocompletePopover.
+type AutocompletePopoverProps struct {
+	Anchor   dom.Element
+	Items    []suggestion
+	Selected int
+	OnPick   func(suggestion)
+}
+
+// AutocompletePopover shows the suggestions below the input, flipping above
+// it when space runs out.
+var AutocompletePopover = kx.FC("AutocompletePopover", func(p AutocompletePopoverProps) kx.Node {
+	s := autocompletePopoverStyle
+	popover := kx.UseRef[dom.Element](nil)
+
+	kx.UseLayoutEffect(func() {
+		if popover.Current != nil {
+			_ = popover.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		Ref:     popover,
+		Popover: dom.PopoverManual,
+		Style:   s.Popover,
+	},
+		AutocompleteMenu.Props(AutocompleteMenuProps{
+			Items:    p.Items,
+			Selected: p.Selected,
+			OnPick:   p.OnPick,
+		}),
 	)
 })
 

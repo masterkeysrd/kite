@@ -7,7 +7,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -990,14 +989,34 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(_ kitex.NoProps) kitex.Node {
 			Style:   elemStyles.Button,
 			OnPress: handleToggle,
 		}, kitex.Text("Help")),
-		kitex.If(open(), func() kitex.Node {
-			return ui.Overlay(ui.OverlayProps{
-				Anchor:    btnRef.Current,
-				Placement: geom.PlacementBottom,
-				Flip:      true,
-				Style:     elemStyles.Hint,
-			}, kitex.Text("Press Tab to move between fields"))
+		kitex.If(open() && btnRef.Current != nil, func() kitex.Node {
+			return OverlayHint.Props(OverlayHintProps{Anchor: btnRef.Current})
 		}),
+	)
+})
+
+type OverlayHintProps struct {
+	Anchor dom.Element
+}
+
+var OverlayHint = kitex.FC("OverlayHint", func(p OverlayHintProps) kitex.Node {
+	hint := kitex.UseRef[dom.Element](nil)
+
+	kitex.UseLayoutEffect(func() {
+		if hint.Current != nil {
+			_ = hint.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		Ref:     hint,
+		Popover: dom.PopoverManual,
+		Style: elemStyles.Hint.
+			Display(style.DisplayInlineBlock).
+			PositionArea(style.PositionAreaBottomStart).
+			PositionTryFallbacks(style.AnchorFallbackFlipBlock),
+	},
+		kitex.Text("Press Tab to move between fields"),
 	)
 })
 
@@ -1012,19 +1031,18 @@ func OverlayDemoElement() dom.Element {
 			Ref(&btn),
 	)
 
-	hint := element.Overlay(
-		btn,
-		elemStyles.Hint,
+	hint := element.Box(
+		elemStyles.Hint.
+			Display(style.DisplayInlineBlock).
+			PositionArea(style.PositionAreaBottomStart).
+			PositionTryFallbacks(style.AnchorFallbackFlipBlock),
 		"Press Tab to move between fields",
-	).WithPlacement(geom.PlacementBottom).
-		WithFlip(true)
+	)
+	hint.SetPopover(dom.PopoverManual)
+	root.AddChild(hint)
 
 	btn.OnPress(func() {
-		if hint.IsConnected() {
-			root.RemoveChild(hint)
-			return
-		}
-		root.AddChild(hint)
+		_, _ = hint.TogglePopover(dom.TogglePopoverOptions{Source: btn})
 	})
 
 	return root
@@ -1037,7 +1055,8 @@ var DialogDemo = kitex.FC("DialogDemo", func(_ kitex.NoProps) kitex.Node {
 	open, setOpen := kitex.UseState(false)
 
 	handleOpen := func() { setOpen(true) }
-	handleClose := func() { setOpen(false) }
+	handleClose := func(event.Event) { setOpen(false) }
+	handlePress := func() { setOpen(false) }
 
 	return ui.Box.Style(elemStyles.Column,
 		ui.Button(ui.ButtonProps{
@@ -1046,7 +1065,10 @@ var DialogDemo = kitex.FC("DialogDemo", func(_ kitex.NoProps) kitex.Node {
 		}, kitex.Text("About")),
 		kitex.If(open(), func() kitex.Node {
 			return ui.Dialog(ui.DialogProps{
-				Style: elemStyles.Backdrop,
+				Style:   elemStyles.Backdrop,
+				Open:    true,
+				Modal:   true,
+				OnClose: handleClose,
 			},
 				ui.Box.Style(elemStyles.Panel,
 					ui.Box(ui.BoxProps{},
@@ -1054,7 +1076,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(_ kitex.NoProps) kitex.Node {
 					),
 					ui.Button(ui.ButtonProps{
 						Style:   elemStyles.Primary,
-						OnPress: handleClose,
+						OnPress: handlePress,
 					}, kitex.Text("Close")),
 				),
 			)
@@ -1084,12 +1106,14 @@ func DialogDemoElement() dom.Element {
 		),
 	)
 
+	root.AddChild(dialog)
+
 	openBtn.OnPress(func() {
-		root.AddChild(dialog)
+		_ = dialog.ShowModal()
 	})
 
 	closeBtn.OnPress(func() {
-		root.RemoveChild(dialog)
+		dialog.Close("")
 	})
 
 	return root

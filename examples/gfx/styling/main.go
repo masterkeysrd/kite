@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
 	"github.com/masterkeysrd/kite/kitex"
@@ -153,11 +153,18 @@ type scrimDialogProps struct {
 var ScrimDialog = kitex.FC("ScrimDialog", func(p scrimDialogProps) kitex.Node {
 	s := scrimDialogStyle
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	return ui.Dialog(ui.DialogProps{
 		ID:              "opacity-scrim-dialog",
 		AccessibleLabel: "Translucent backdrop preview",
 		Style:           style.S().Background(p.Color),
-		OnCancel:        p.OnClose,
+		Open:            true,
+		Modal:           true,
+		ClosedBy:        dom.DialogClosedByAny,
+		OnClose:         handleClose,
 	},
 		ui.Box.Style(s.Panel,
 			ui.Box.Style(s.Title,
@@ -543,11 +550,18 @@ type filterModalProps struct {
 var FilterModal = kitex.FC("FilterModal", func(p filterModalProps) kitex.Node {
 	s := filterModalStyle
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	return ui.Dialog(ui.DialogProps{
 		ID:              "gfx-bf-modal",
 		AccessibleLabel: "Filtered backdrop preview",
 		Style:           withBackdrop(style.S().Background(p.Preset.scrim), p.Preset.filter),
-		OnCancel:        p.OnClose,
+		Open:            true,
+		Modal:           true,
+		ClosedBy:        dom.DialogClosedByAny,
+		OnClose:         handleClose,
 	},
 		ui.Box.Style(s.Panel,
 			ui.Box.Style(s.Title,
@@ -766,21 +780,43 @@ var PopoverCard = kitex.FC("PopoverCard", func(kitex.NoProps) kitex.Node {
 			),
 		),
 		kitex.If(popoverOpen() && anchorRef.Current != nil, func() kitex.Node {
-			return ui.Overlay(ui.OverlayProps{
-				ID:   "anchored-popover",
-				Role: "tooltip",
-				Config: element.OverlayConfig{
-					Anchor:    anchorRef.Current,
-					Placement: placement(),
-					Flip:      true,
-					ZIndex:    60,
-				},
-			},
-				ui.Box.Style(s.Popover,
-					kitex.Textf("Anchored popover (%s)", placementName(placement())),
-				),
-			)
+			return AnchoredPopover.Props(AnchoredPopoverProps{
+				Anchor:    anchorRef.Current,
+				Placement: placement(),
+				Style:     s.Popover,
+				Label:     "Anchored popover (" + placementName(placement()) + ")",
+			})
 		}),
+	)
+})
+
+// AnchoredPopoverProps configures an AnchoredPopover.
+type AnchoredPopoverProps struct {
+	Anchor    dom.Element
+	Placement geom.Placement
+	Style     style.Style
+	Label     string
+}
+
+// AnchoredPopover is a popover shown on one side of its anchor that flips to
+// the opposite side when it overflows.
+var AnchoredPopover = kitex.FC("AnchoredPopover", func(p AnchoredPopoverProps) kitex.Node {
+	popover := kitex.UseRef[dom.Element](nil)
+
+	kitex.UseLayoutEffect(func() {
+		if popover.Current != nil {
+			_ = popover.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		ID:      "anchored-popover",
+		Role:    "tooltip",
+		Ref:     popover,
+		Popover: dom.PopoverManual,
+		Style:   placePopover(p.Style, p.Placement),
+	},
+		kitex.Text(p.Label),
 	)
 })
 
@@ -822,6 +858,10 @@ var FrostedCard = kitex.FC("FrostedCard", func(kitex.NoProps) kitex.Node {
 		setModalOpen(false)
 	}
 
+	handleClose := func(event.Event) {
+		closeModal()
+	}
+
 	return kitex.Fragment(
 		StudioCard.Props(studioCardProps{
 			Title: "Frosted-Glass Modal Dialog",
@@ -842,7 +882,10 @@ var FrostedCard = kitex.FC("FrostedCard", func(kitex.NoProps) kitex.Node {
 				ID:              "frosted-dialog",
 				AccessibleLabel: "Frosted dialog",
 				Style:           s.Scrim,
-				OnCancel:        closeModal,
+				Open:            true,
+				Modal:           true,
+				ClosedBy:        dom.DialogClosedByAny,
+				OnClose:         handleClose,
 			},
 				ui.Box.Style(s.DialogPanel,
 					ui.Box.Style(s.DialogTitle,
@@ -1735,6 +1778,26 @@ func withBackdrop(s style.Style, filter style.BackdropFilter) style.Style {
 	}
 
 	return s.BackdropFilter(filter)
+}
+
+// placePopover positions a popover on the given side of its anchor and lets it
+// flip to the opposite side when it would overflow.
+func placePopover(base style.Style, p geom.Placement) style.Style {
+	area, fallback := style.PositionAreaBottomStart, style.AnchorFallbackFlipBlock
+
+	switch p {
+	case geom.PlacementTop:
+		area = style.PositionAreaTopStart
+	case geom.PlacementLeft:
+		area, fallback = style.PositionAreaLeftStart, style.AnchorFallbackFlipInline
+	case geom.PlacementRight:
+		area, fallback = style.PositionAreaRightStart, style.AnchorFallbackFlipInline
+	}
+
+	return base.
+		Display(style.DisplayInlineBlock).
+		PositionArea(area).
+		PositionTryFallbacks(fallback)
 }
 
 func placementName(p geom.Placement) string {

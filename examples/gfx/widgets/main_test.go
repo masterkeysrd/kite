@@ -116,7 +116,7 @@ func TestGalleryShowsEveryGFXTag(t *testing.T) {
 	for _, tag := range []string{
 		"box", "text", "span", "br", "label", "button", "text-input", "textarea",
 		"checkbox", "radiogroup", "radio", "select", "option", "progress", "ul", "ol", "li",
-		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "image", "overlay", "dialog",
+		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "image", "dialog",
 	} {
 		if !seen[tag] {
 			t.Errorf("no <%s> element in the gallery; found %v", tag, seen)
@@ -358,4 +358,154 @@ func TestDialogTrapsFocusAndReportsTheDecision(t *testing.T) {
 	env.User().Click(inView(t, env, "demo-dialog-open"))
 	env.User().Click(inView(t, env, "demo-dialog-cancel"))
 	text(t, env, "demo-dialog-result", "Kept your settings.")
+}
+
+const cornerPoint = 4
+
+func rendered(env *gfxtest.Environment, id string) bool {
+	el := env.GetNodeByID(id)
+	if el == nil {
+		return false
+	}
+
+	_, ok := el.GetBoundingClientRect()
+
+	return ok
+}
+
+func TestAnchoredPopoverPositionsReportsTogglesAndDismisses(t *testing.T) {
+	env := mount(t)
+	text(t, env, "demo-popover-toggle", "toggle: "+noToggleText)
+
+	if rendered(env, "demo-popover") {
+		t.Fatal("the popover is rendered before it is opened")
+	}
+
+	env.User().Click(inView(t, env, "demo-popover-trigger"))
+
+	if !rendered(env, "demo-popover") {
+		t.Fatal("the popover did not open")
+	}
+
+	text(t, env, "demo-popover-before", "beforetoggle: closed -> open")
+	text(t, env, "demo-popover-toggle", "toggle: closed -> open")
+
+	panel, trigger := bounds(t, env, "demo-popover"), bounds(t, env, "demo-popover-trigger")
+	if panel.Origin.X != trigger.Origin.X || !adjacent(panel, trigger) {
+		t.Errorf("popover %+v should be anchored to its trigger %+v", panel, trigger)
+	}
+
+	env.Play("<Esc>")
+	env.Flush()
+
+	if rendered(env, "demo-popover") {
+		t.Error("Escape left the popover open")
+	}
+
+	text(t, env, "demo-popover-toggle", "toggle: open -> closed")
+
+	env.User().Click(inView(t, env, "demo-popover-trigger"))
+	env.Click(cornerPoint, cornerPoint)
+
+	if rendered(env, "demo-popover") {
+		t.Error("an outside click left the popover open")
+	}
+
+	env.User().Click(inView(t, env, "demo-popover-trigger"))
+	env.User().Click(env.GetNodeByID("demo-popover-close"))
+
+	if rendered(env, "demo-popover") {
+		t.Error("the Close button left the popover open")
+	}
+}
+
+func TestModalDialogReportsReturnValue(t *testing.T) {
+	tests := []struct {
+		name   string
+		button string
+		want   string
+	}{
+		{name: "confirm", button: "demo-modal-confirm", want: "returnValue: confirm"},
+		{name: "cancel", button: "demo-modal-cancel", want: "returnValue: cancel"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := mount(t)
+			text(t, env, "demo-modal-return", noReturnText)
+			text(t, env, "demo-modal-events", noEventsText)
+
+			opener := inView(t, env, "demo-modal-open")
+			env.User().Click(opener)
+
+			if !rendered(env, "demo-modal-confirm") {
+				t.Fatal("the modal dialog did not open")
+			}
+
+			opener.Focus()
+
+			if env.Window.Document().IsElementFocused(opener) {
+				t.Error("the page behind the modal dialog accepted focus")
+			}
+
+			env.User().Click(env.GetNodeByID(tt.button))
+
+			if rendered(env, "demo-modal-confirm") {
+				t.Fatal("the modal dialog is still open")
+			}
+
+			text(t, env, "demo-modal-return", tt.want)
+			text(t, env, "demo-modal-events", "events: close")
+		})
+	}
+}
+
+func TestModalDialogEscapeAndBackdropCancel(t *testing.T) {
+	env := mount(t)
+
+	env.User().Click(inView(t, env, "demo-modal-open"))
+	env.Play("<Esc>")
+	env.Flush()
+
+	if rendered(env, "demo-modal-confirm") {
+		t.Fatal("Escape left the modal dialog open")
+	}
+
+	text(t, env, "demo-modal-events", "events: cancel, close")
+
+	env.User().Click(inView(t, env, "demo-modal-open"))
+	env.Click(cornerPoint, cornerPoint)
+
+	if rendered(env, "demo-modal-confirm") {
+		t.Fatal("a backdrop click left the modal dialog open under ClosedBy any")
+	}
+
+	text(t, env, "demo-modal-events", "events: cancel, close, cancel, close")
+}
+
+func TestInertToggleBlocksItsButton(t *testing.T) {
+	env := mount(t)
+
+	env.User().Click(inView(t, env, "demo-inert-target"))
+	text(t, env, "demo-inert-presses", "Zone button presses: 1")
+
+	env.User().Click(inView(t, env, "demo-inert-toggle"))
+	text(t, env, "demo-inert-state", "Zone inert: true")
+
+	target := inView(t, env, "demo-inert-target")
+	rect := bounds(t, env, "demo-inert-target")
+	x, y := rect.Origin.X+rect.Size.Width/2, rect.Origin.Y+rect.Size.Height/2
+
+	env.Click(x, y)
+	text(t, env, "demo-inert-presses", "Zone button presses: 1")
+
+	if hit := env.Window.Document().ElementFromPoint(x, y); hit == target {
+		t.Error("an inert button was hit-tested")
+	}
+
+	env.User().Click(inView(t, env, "demo-inert-toggle"))
+	text(t, env, "demo-inert-state", "Zone inert: false")
+
+	env.User().Click(inView(t, env, "demo-inert-target"))
+	text(t, env, "demo-inert-presses", "Zone button presses: 2")
 }

@@ -280,9 +280,11 @@ func TestElementDemosInteractions(t *testing.T) {
 
 		env.User().Click(info)
 		if el := findElement(env, func(el dom.Element) bool {
-			return el.TextContent() == "Anchored below the button."
+			_, rendered := el.GetBoundingClientRect()
+
+			return rendered && el.TextContent() == "Anchored below the button."
 		}); el != nil {
-			t.Fatal("expected overlay to close on second click")
+			t.Fatal("expected popover to close on second click")
 		}
 	})
 

@@ -6,7 +6,8 @@ import (
 	"image/color"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/gfx/ui"
@@ -1156,18 +1157,34 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 		ui.Text.Style(elemStyles.Muted,
 			kitex.Text("Click Info to toggle the overlay."),
 		),
-		kitex.If(open(), func() kitex.Node {
-			return ui.Overlay(ui.OverlayProps{
-				Style: elemStyles.Popover,
-				Config: element.OverlayConfig{
-					Anchor:    btnRef.Current,
-					Placement: geom.PlacementBottom,
-					Flip:      true,
-				},
-			}, ui.Text(ui.TextProps{},
-				kitex.Text("Anchored below the button."),
-			))
+		kitex.If(open() && btnRef.Current != nil, func() kitex.Node {
+			return OverlayTip.Props(OverlayTipProps{Anchor: btnRef.Current})
 		}),
+	)
+})
+
+type OverlayTipProps struct {
+	Anchor dom.Element
+}
+
+var OverlayTip = kitex.FC("OverlayTip", func(p OverlayTipProps) kitex.Node {
+	tip := kitex.UseRef[dom.Element](nil)
+
+	kitex.UseLayoutEffect(func() {
+		if tip.Current != nil {
+			_ = tip.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		Ref:     tip,
+		Popover: dom.PopoverManual,
+		Style: elemStyles.Popover.
+			Display(style.DisplayInlineBlock).
+			PositionArea(style.PositionAreaBottomStart).
+			PositionTryFallbacks(style.AnchorFallbackFlipBlock),
+	},
+		kitex.Text("Anchored below the button."),
 	)
 })
 
@@ -1183,20 +1200,18 @@ func NewOverlayDemo() *element.BoxElement {
 		element.Text(elemStyles.Muted, "Click Info to toggle the overlay."),
 	)
 
-	tip := element.Overlay(elemStyles.Popover,
+	tip := element.Box(
+		elemStyles.Popover.
+			Display(style.DisplayInlineBlock).
+			PositionArea(style.PositionAreaBottomStart).
+			PositionTryFallbacks(style.AnchorFallbackFlipBlock),
 		element.Text("Anchored below the button."),
-	).SetConfig(element.OverlayConfig{
-		Anchor:    btn,
-		Placement: geom.PlacementBottom,
-		Flip:      true,
-	})
+	)
+	tip.SetPopover(dom.PopoverManual)
+	root.AddChild(tip)
 
 	btn.OnPress(func() {
-		if tip.IsConnected() {
-			root.RemoveChild(tip)
-			return
-		}
-		root.AddChild(tip)
+		_, _ = tip.TogglePopover(dom.TogglePopoverOptions{Source: btn})
 	})
 
 	return root
@@ -1214,6 +1229,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 		setOpen(false)
 		setStatus("Kept draft")
 	}
+	handleClose := func(event.Event) { handleKeep() }
 	handleDiscard := func() {
 		setOpen(false)
 		setStatus("Changes discarded")
@@ -1226,7 +1242,11 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 		}, kitex.Text("Discard…")),
 		ui.Text.Style(elemStyles.Muted, kitex.Text(status())),
 		kitex.If(open(), func() kitex.Node {
-			return ui.Dialog(ui.DialogProps{OnCancel: handleKeep},
+			return ui.Dialog(ui.DialogProps{
+				Open:    true,
+				Modal:   true,
+				OnClose: handleClose,
+			},
 				ui.Box.Style(elemStyles.DialogCard,
 					ui.Text(ui.TextProps{},
 						kitex.Text("Discard changes?"),
@@ -1277,23 +1297,30 @@ func NewDialogDemo() *element.BoxElement {
 		),
 	)
 
-	cancel := func() {
-		root.RemoveChild(dialog)
+	root.AddChild(dialog)
+
+	dialog.OnEvent(event.EventClose, func(event.Event) {
+		if dialog.ReturnValue() == "discard" {
+			status.SetText("Changes discarded")
+
+			return
+		}
+
 		status.SetText("Kept draft")
-	}
+	})
 
 	open.OnPress(func() {
-		root.AddChild(dialog)
+		dialog.SetReturnValue("")
+		_ = dialog.ShowModal()
 	})
 
 	discard.OnPress(func() {
-		root.RemoveChild(dialog)
-		status.SetText("Changes discarded")
+		dialog.Close("discard")
 	})
 
-	keep.OnPress(cancel)
-
-	dialog.OnCancel(cancel)
+	keep.OnPress(func() {
+		dialog.Close("keep")
+	})
 
 	return root
 }

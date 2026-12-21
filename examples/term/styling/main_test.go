@@ -95,7 +95,7 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 		ToContainText("Top-Layer Dialog & Anchored Overlays").
 		ToContainText("Anchor: Center | Placement: Bottom | Flip: true").
 		ToContainText("ANCHOR").
-		ToContainText("I am an Overlay")
+		ToContainText("I am a Popover")
 
 	h.User().Click(h.Screen().GetByID("overlay-edge"))
 	h.User().Click(h.Screen().GetByID("overlay-right"))
@@ -113,8 +113,12 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ExpectScreen().ToContainText("Anchor: Right Edge | Placement: Right | Flip: false")
 
 	ovRectUnflipped := boundsOf(t, h, "overlay-anchored")
-	if ovRectUnflipped.Origin.X <= anchorRect.Origin.X {
-		t.Fatalf("expected Flip=false on Right Edge to keep overlay right of anchor: ov=%+v anchor=%+v", ovRectUnflipped, anchorRect)
+	if ovRectUnflipped.Origin.X <= ovRectFlipped.Origin.X {
+		t.Fatalf(
+			"expected Flip=false to stay right of the flipped popover: ov=%+v flipped=%+v",
+			ovRectUnflipped,
+			ovRectFlipped,
+		)
 	}
 
 	h.User().Click(h.Screen().GetByID("overlay-centered-btn"))

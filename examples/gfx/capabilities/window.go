@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 
@@ -315,6 +317,10 @@ var GlassDialog = kitex.FC("GlassDialog", func(p GlassDialogProps) kitex.Node {
 	s := glassDialogStyle
 	cardTitle := cardStyle.Title
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	scrim := s.Scrim
 	card := s.Card
 	if p.Blur > 0 {
@@ -326,7 +332,10 @@ var GlassDialog = kitex.FC("GlassDialog", func(p GlassDialogProps) kitex.Node {
 		ID:              "css-glass-dialog",
 		AccessibleLabel: "CSS BackdropFilter glass overlay",
 		Style:           scrim,
-		OnCancel:        p.OnClose,
+		Open:            true,
+		Modal:           true,
+		ClosedBy:        dom.DialogClosedByAny,
+		OnClose:         handleClose,
 	},
 		ui.Box.Style(card,
 			ui.Box.Style(cardTitle,

@@ -343,8 +343,6 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 
 	onKeyDown := func(e *event.KeyEvent) {
 		switch {
-		case e.MatchString("escape"):
-			p.OnClose()
 		case e.MatchString("left"):
 			show(-1)
 		case e.MatchString("right"):
@@ -359,6 +357,10 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 		e.PreventDefault()
 	}
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	onStageClick := func(e *event.MouseEvent) {
 		t, ok := e.Target().(dom.Node)
 		if ok && backdrop.Current != nil && t == dom.Node(backdrop.Current) {
@@ -366,12 +368,14 @@ var Viewer = kitex.FC("Viewer", func(p ViewerProps) kitex.Node {
 		}
 	}
 
-	return ui.Overlay(ui.OverlayProps{
+	return ui.Dialog(ui.DialogProps{
 		ID:              "viewer",
-		Role:            "dialog",
 		Style:           s.Backdrop,
 		AccessibleLabel: current.Name,
-		Config:          element.OverlayConfig{ZIndex: 50},
+		Open:            true,
+		Modal:           true,
+		ZIndex:          50,
+		OnClose:         handleClose,
 		OnKeyDown:       onKeyDown,
 	},
 		ui.Box(ui.BoxProps{

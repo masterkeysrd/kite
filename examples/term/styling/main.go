@@ -475,6 +475,10 @@ type OpacityBackdropProps struct {
 var OpacityBackdrop = kx.FC("OpacityBackdrop", func(p OpacityBackdropProps) kx.Node {
 	s := opacityBackdropStyle
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	decrease := func() {
 		p.OnShift(-25)
 	}
@@ -484,9 +488,12 @@ var OpacityBackdrop = kx.FC("OpacityBackdrop", func(p OpacityBackdropProps) kx.N
 	}
 
 	return ui.Dialog(ui.DialogProps{
-		ID:     "opacity-backdrop-dialog",
-		Style:  st.S().Background(p.Scrim.Color(p.Alpha)),
-		ZIndex: 120,
+		ID:      "opacity-backdrop-dialog",
+		Style:   st.S().Background(p.Scrim.Color(p.Alpha)),
+		Open:    true,
+		Modal:   true,
+		ZIndex:  120,
+		OnClose: handleClose,
 	},
 		ui.Box.Style(s.Card,
 			ui.Box.Style(s.Title,
@@ -629,7 +636,7 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 		demoutil.SectionCard(
 			"styling-overlays-card",
 			"Top-Layer Dialog & Anchored Overlays",
-			"ui.Dialog · ui.Overlay",
+			"ui.Dialog · popover",
 			ui.Box(ui.BoxProps{ID: "overlay-status", Style: s.Status},
 				kx.Textf("Anchor: %s | Placement: %s | Flip: %v",
 					anchorMode, placementLabel(placement()), flip()),
@@ -660,7 +667,7 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 			return CenteredDialog.Props(CenteredDialogProps{OnClose: closeCentered})
 		}),
 		kx.If(showAnchored, func() kx.Node {
-			return AnchoredOverlay.Props(AnchoredOverlayProps{
+			return AnchoredPopover.Props(AnchoredPopoverProps{
 				Anchor:    anchorRef.Current,
 				Placement: placement(),
 				Flip:      flip(),
@@ -773,10 +780,17 @@ type CenteredDialogProps struct {
 var CenteredDialog = kx.FC("CenteredDialog", func(p CenteredDialogProps) kx.Node {
 	s := centeredDialogStyle
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	return ui.Dialog(ui.DialogProps{
-		ID:     "overlay-centered-dialog",
-		Style:  s.Backdrop,
-		ZIndex: 120,
+		ID:      "overlay-centered-dialog",
+		Style:   s.Backdrop,
+		Open:    true,
+		Modal:   true,
+		ZIndex:  120,
+		OnClose: handleClose,
 	},
 		ui.Box.Style(s.Card,
 			ui.Box.Style(s.Title,
@@ -802,14 +816,15 @@ var CenteredDialog = kx.FC("CenteredDialog", func(p CenteredDialogProps) kx.Node
 	)
 })
 
-// AnchoredOverlayStyle holds the styles of AnchoredOverlay.
-type AnchoredOverlayStyle struct {
+// AnchoredPopoverStyle holds the styles of AnchoredPopover.
+type AnchoredPopoverStyle struct {
 	Box   st.Style
 	Title st.Style
 }
 
-var anchoredOverlayStyle = AnchoredOverlayStyle{
+var anchoredPopoverStyle = AnchoredPopoverStyle{
 	Box: st.S().
+		Display(st.DisplayInlineBlock).
 		Padding(0, 1).
 		Border(st.DoubleBorder().Color(demoutil.Cyan)).
 		Background(st.RGB(110, 28, 42)).
@@ -817,31 +832,35 @@ var anchoredOverlayStyle = AnchoredOverlayStyle{
 	Title: st.S().Bold(true),
 }
 
-// AnchoredOverlayProps configures AnchoredOverlay.
-type AnchoredOverlayProps struct {
+// AnchoredPopoverProps configures AnchoredPopover.
+type AnchoredPopoverProps struct {
 	Anchor    dom.Element
 	Placement geom.Placement
 	Flip      bool
 }
 
-// AnchoredOverlay is a small overlay attached to an anchor element.
-var AnchoredOverlay = kx.FC("AnchoredOverlay", func(p AnchoredOverlayProps) kx.Node {
-	s := anchoredOverlayStyle
+// AnchoredPopover is a small popover attached to an anchor element.
+var AnchoredPopover = kx.FC("AnchoredPopover", func(p AnchoredPopoverProps) kx.Node {
+	s := anchoredPopoverStyle
+	popover := kx.UseRef[dom.Element](nil)
 
-	return ui.Overlay(ui.OverlayProps{
-		ID:        "overlay-anchored",
-		Anchor:    p.Anchor,
-		Placement: p.Placement,
-		Flip:      p.Flip,
-		ZIndex:    100,
+	kx.UseLayoutEffect(func() {
+		if popover.Current != nil {
+			_ = popover.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		ID:      "overlay-anchored",
+		Ref:     popover,
+		Popover: dom.PopoverManual,
+		Style:   placePopover(s.Box, p.Placement, p.Flip),
 	},
-		ui.Box.Style(s.Box,
-			ui.Box.Style(s.Title,
-				kx.Text("I am an Overlay"),
-			),
-			ui.Box(ui.BoxProps{},
-				kx.Text("Smart flip on edge!"),
-			),
+		ui.Box.Style(s.Title,
+			kx.Text("I am a Popover"),
+		),
+		ui.Box(ui.BoxProps{},
+			kx.Text("Smart flip on edge!"),
 		),
 	)
 })
@@ -1966,10 +1985,17 @@ var FilterDialog = kx.FC("FilterDialog", func(p FilterDialogProps) kx.Node {
 		backdrop = backdrop.BackdropFilter(p.Preset.filter)
 	}
 
+	handleClose := func(event.Event) {
+		p.OnClose()
+	}
+
 	return ui.Dialog(ui.DialogProps{
-		ID:     "bf-backdrop-dialog",
-		Style:  backdrop,
-		ZIndex: 120,
+		ID:      "bf-backdrop-dialog",
+		Style:   backdrop,
+		Open:    true,
+		Modal:   true,
+		ZIndex:  120,
+		OnClose: handleClose,
 	},
 		ui.Box.Style(s.Card,
 			ui.Box.Style(s.Title,
@@ -2400,6 +2426,28 @@ var placements = []placementSpec{
 	{"overlay-bottom", "Bottom", geom.PlacementBottom},
 	{"overlay-left", "Left", geom.PlacementLeft},
 	{"overlay-right", "Right", geom.PlacementRight},
+}
+
+// placePopover positions a popover on the given side of its anchor and, when
+// flip is set, lets it move to the opposite side if it would overflow.
+func placePopover(base st.Style, p geom.Placement, flip bool) st.Style {
+	area, fallback := st.PositionAreaBottomStart, st.AnchorFallbackFlipBlock
+
+	switch p {
+	case geom.PlacementTop:
+		area = st.PositionAreaTopStart
+	case geom.PlacementLeft:
+		area, fallback = st.PositionAreaLeftStart, st.AnchorFallbackFlipInline
+	case geom.PlacementRight:
+		area, fallback = st.PositionAreaRightStart, st.AnchorFallbackFlipInline
+	}
+
+	base = base.PositionArea(area)
+	if !flip {
+		return base
+	}
+
+	return base.PositionTryFallbacks(fallback)
 }
 
 func placementLabel(p geom.Placement) string {

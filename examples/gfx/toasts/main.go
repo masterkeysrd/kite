@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/animation"
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -203,25 +203,58 @@ type ToastHostProps struct {
 
 // ToastHost stacks the toasts in an overlay anchored next to the header.
 var ToastHost = kitex.FC("ToastHost", func(p ToastHostProps) kitex.Node {
-	s := toastHostStyle
-
 	return kitex.If(len(p.Toasts) > 0 && p.Anchor != nil, func() kitex.Node {
-		return ui.Overlay(ui.OverlayProps{
-			ID:   "toasts",
-			Role: "region",
-			Config: element.OverlayConfig{
-				Anchor:    p.Anchor,
-				Placement: geom.PlacementLeft,
-				ZIndex:    100,
-			},
-		},
-			ui.Box.Style(s.Stack,
-				kitex.Map(p.Toasts, func(t toast, _ int) kitex.Node {
-					return Toast.Props(ToastProps{Toast: t, OnDismiss: p.OnDismiss})
-				}),
-			),
-		)
+		return ToastPopover.Props(ToastPopoverProps{
+			Anchor:    p.Anchor,
+			Toasts:    p.Toasts,
+			OnDismiss: p.OnDismiss,
+		})
 	})
+})
+
+// ToastPopoverStyle holds the styles of ToastPopover.
+type ToastPopoverStyle struct {
+	Popover style.Style
+}
+
+var toastPopoverStyle = ToastPopoverStyle{
+	Popover: style.S().
+		Display(style.DisplayInlineBlock).
+		PositionArea(style.PositionAreaLeftStart),
+}
+
+// ToastPopoverProps configures a ToastPopover.
+type ToastPopoverProps struct {
+	Anchor    dom.Element
+	Toasts    []toast
+	OnDismiss func(id int)
+}
+
+// ToastPopover shows the stacked toasts as a popover left of the anchor.
+var ToastPopover = kitex.FC("ToastPopover", func(p ToastPopoverProps) kitex.Node {
+	s := toastPopoverStyle
+	host := toastHostStyle
+	popover := kitex.UseRef[dom.Element](nil)
+
+	kitex.UseLayoutEffect(func() {
+		if popover.Current != nil {
+			_ = popover.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		ID:      "toasts",
+		Role:    "region",
+		Ref:     popover,
+		Popover: dom.PopoverManual,
+		Style:   s.Popover,
+	},
+		ui.Box.Style(host.Stack,
+			kitex.Map(p.Toasts, func(t toast, _ int) kitex.Node {
+				return Toast.Props(ToastProps{Toast: t, OnDismiss: p.OnDismiss})
+			}),
+		),
+	)
 })
 
 var closeHover = style.S().

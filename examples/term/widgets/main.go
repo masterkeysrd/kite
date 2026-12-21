@@ -940,18 +940,11 @@ var TableDemo = kx.FC("TableDemo", func(kx.NoProps) kx.Node {
 type OverlayDemoStyle struct {
 	Row st.Style
 	Btn st.Style
-	Tip st.Style
 }
 
 var overlayDemoStyle = OverlayDemoStyle{
 	Row: rowStyle,
 	Btn: quietButtonStyle,
-	Tip: st.S().
-		Width(st.Cells(30)).
-		Padding(0, 1).
-		Border(st.SingleBorder(), amber).
-		Background(st.RGB(40, 36, 28)).
-		Foreground(white),
 }
 
 // OverlayDemo shows a tip anchored to a button that flips when space runs out.
@@ -974,17 +967,50 @@ var OverlayDemo = kx.FC("OverlayDemo", func(kx.NoProps) kx.Node {
 			kx.Text("Toggle tip"),
 		),
 		kx.If(open() && anchor.Current != nil, func() kx.Node {
-			return ui.Overlay(ui.OverlayProps{
-				ID:        "demo-tip",
-				Anchor:    anchor.Current,
-				Placement: geom.PlacementBottom,
-				Flip:      true,
-				ZIndex:    50,
-			},
-				ui.Box.Style(s.Tip,
-					kx.Text("Overlays sit next to their anchor and flip when space runs out."),
-				))
+			return AnchoredTip.Props(AnchoredTipProps{Anchor: anchor.Current})
 		}),
+	)
+})
+
+// AnchoredTipStyle holds the styles of AnchoredTip.
+type AnchoredTipStyle struct {
+	Tip st.Style
+}
+
+var anchoredTipStyle = AnchoredTipStyle{
+	Tip: st.S().
+		Width(st.Cells(30)).
+		Padding(0, 1).
+		Border(st.SingleBorder(), amber).
+		Background(st.RGB(40, 36, 28)).
+		Foreground(white).
+		PositionArea(st.PositionAreaBottomStart).
+		PositionTryFallbacks(st.AnchorFallbackFlipBlock),
+}
+
+// AnchoredTipProps configures AnchoredTip.
+type AnchoredTipProps struct {
+	Anchor dom.Element
+}
+
+// AnchoredTip is a popover shown below its anchor that flips when space runs out.
+var AnchoredTip = kx.FC("AnchoredTip", func(p AnchoredTipProps) kx.Node {
+	s := anchoredTipStyle
+	tip := kx.UseRef[dom.Element](nil)
+
+	kx.UseLayoutEffect(func() {
+		if tip.Current != nil {
+			_ = tip.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		ID:      "demo-tip",
+		Ref:     tip,
+		Popover: dom.PopoverManual,
+		Style:   s.Tip,
+	},
+		kx.Text("Popovers sit next to their anchor and flip when space runs out."),
 	)
 })
 
@@ -1079,17 +1105,16 @@ type ResetDialogProps struct {
 var ResetDialog = kx.FC("ResetDialog", func(p ResetDialogProps) kx.Node {
 	s := resetDialogStyle
 
-	onKeyDown := func(e *event.KeyEvent) {
-		if e.MatchString("esc") {
-			p.OnDismiss()
-			e.PreventDefault()
-		}
+	handleClose := func(event.Event) {
+		p.OnDismiss()
 	}
 
 	return ui.Dialog(ui.DialogProps{
-		ID:        "demo-dialog",
-		ZIndex:    100,
-		OnKeyDown: onKeyDown,
+		ID:      "demo-dialog",
+		Open:    true,
+		Modal:   true,
+		ZIndex:  100,
+		OnClose: handleClose,
 	},
 		ui.Box.Style(s.Panel,
 			ui.Box.Style(s.Column,
@@ -1269,15 +1294,15 @@ var entries = []entry{
 		TableDemo,
 	},
 	{
-		"overlay", "overlays", "Overlay", "ui.Overlay",
-		"A layer anchored to another element. It flips to the other side when " +
+		"popover", "overlays", "Popover", "ui.Box",
+		"A popover anchored to another element. It flips to the other side when " +
 			"space runs out.",
 		OverlayDemo,
 	},
 	{
 		"dialog", "overlays", "Dialog", "ui.Dialog",
-		"A modal layer that traps focus. Close it from your own handler, for " +
-			"example on Escape.",
+		"A modal dialog that traps focus and closes on Escape. Render it with " +
+			"Open and Modal set.",
 		DialogDemo,
 	},
 	{

@@ -126,7 +126,7 @@ func TestGalleryShowsEveryTerminalTag(t *testing.T) {
 	for _, tag := range []string{
 		"box", "span", "br", "label", "button", "input", "textarea", "checkbox",
 		"radiogroup", "radio", "select", "option", "ul", "ol", "li", "canvas",
-		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "overlay", "dialog",
+		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "dialog",
 	} {
 		if !seen[tag] {
 			t.Errorf("no <%s> element in the gallery; found %v", tag, seen)

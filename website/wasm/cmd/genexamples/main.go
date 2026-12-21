@@ -86,11 +86,12 @@ var manifest = []exampleSpec{
 
 // gfxManifest lists the examples/gfx programs published on the website. The
 // capabilities, clipboard, open, and text examples stay out because they need
-// native desktop/OS services or system font stacks.
+// native desktop/OS services or system font stacks, and animation stays out
+// because it has no App entry point.
 var gfxManifest = []exampleSpec{
 	{dir: "dashboard", demoName: "example-dashboard", gfx: true, width: 640, height: 420},
 	{dir: "counter", demoName: "example-counter", gfx: true, width: 460, height: 260},
-	{dir: "form_demo", demoName: "example-form_demo", gfx: true, width: 440, height: 390},
+	{dir: "form_demo", demoName: "example-form_demo", gfx: true, width: 440, height: 800},
 	{dir: "toasts", demoName: "example-toasts", gfx: true, width: 600, height: 380},
 	{dir: "todo", demoName: "example-todo", gfx: true, width: 460, height: 540},
 	{dir: "gallery", demoName: "example-gallery", gfx: true, width: 640, height: 520},

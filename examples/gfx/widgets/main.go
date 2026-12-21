@@ -2,13 +2,15 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -1005,24 +1007,19 @@ var ImageDemo = kitex.FC("ImageDemo", func(kitex.NoProps) kitex.Node {
 
 // OverlayDemoStyle holds the styles for OverlayDemo.
 type OverlayDemoStyle struct {
+	Column style.Style
 	Row    style.Style
 	Button style.Style
-	Tip    style.Style
 }
 
 var overlayDemoStyle = OverlayDemoStyle{
+	Column: columnStyle,
 	Row:    rowStyle,
 	Button: quietStyle,
-	Tip: style.S().
-		Width(style.Px(220)).
-		Padding(12).
-		FontSize(13).
-		Background(demoutil.SidebarBg).
-		Color(demoutil.White).
-		Border(style.BorderRounded(1, style.Hex("#263042"), 10)),
 }
 
-// OverlayDemo shows a tooltip anchored to a button.
+// OverlayDemo shows a tooltip anchored to a button and an auto popover that
+// CSS anchor positioning places beside its trigger.
 var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 	s := overlayDemoStyle
 
@@ -1033,31 +1030,178 @@ var OverlayDemo = kitex.FC("OverlayDemo", func(kitex.NoProps) kitex.Node {
 		setOpen(!open())
 	}
 
-	return ui.Box.Style(s.Row,
-		ui.Button(ui.ButtonProps{
-			ID:      "demo-tip-button",
-			Ref:     anchor,
-			Style:   s.Button,
-			OnPress: toggle,
-		},
-			kitex.Text("Toggle tip"),
-		),
-		kitex.If(open() && anchor.Current != nil, func() kitex.Node {
-			return ui.Overlay(ui.OverlayProps{
-				ID:   "demo-tip",
-				Role: "tooltip",
-				Config: element.OverlayConfig{
-					Anchor:    anchor.Current,
-					Placement: geom.PlacementBottom,
-					Flip:      true,
-					ZIndex:    50,
-				},
+	return ui.Box.Style(s.Column,
+		ui.Box.Style(s.Row,
+			ui.Button(ui.ButtonProps{
+				ID:      "demo-tip-button",
+				Ref:     anchor,
+				Style:   s.Button,
+				OnPress: toggle,
 			},
-				ui.Box.Style(s.Tip,
-					kitex.Text("Overlays sit next to their anchor and flip when space runs out."),
-				),
-			)
-		}),
+				kitex.Text("Toggle tip"),
+			),
+			kitex.If(open() && anchor.Current != nil, func() kitex.Node {
+				return AnchoredTip.Props(AnchoredTipProps{Anchor: anchor.Current})
+			}),
+		),
+		AnchoredPopoverDemo.Props(kitex.NoProps{}),
+	)
+})
+
+// AnchoredTipStyle holds the styles for AnchoredTip.
+type AnchoredTipStyle struct {
+	Tip style.Style
+}
+
+var anchoredTipStyle = AnchoredTipStyle{
+	Tip: style.S().
+		Width(style.Px(220)).
+		Padding(12).
+		FontSize(13).
+		Background(demoutil.SidebarBg).
+		Color(demoutil.White).
+		Border(style.BorderRounded(1, style.Hex("#263042"), 10)).
+		PositionArea(style.PositionAreaBottomStart).
+		PositionTryFallbacks(style.AnchorFallbackFlipBlock),
+}
+
+// AnchoredTipProps configures an AnchoredTip.
+type AnchoredTipProps struct {
+	Anchor dom.Element
+}
+
+// AnchoredTip is a popover shown below its anchor that flips when space runs out.
+var AnchoredTip = kitex.FC("AnchoredTip", func(p AnchoredTipProps) kitex.Node {
+	s := anchoredTipStyle
+	tip := kitex.UseRef[dom.Element](nil)
+
+	kitex.UseLayoutEffect(func() {
+		if tip.Current != nil {
+			_ = tip.Current.ShowPopover(dom.PopoverOptions{Source: p.Anchor})
+		}
+	})
+
+	return ui.Box(ui.BoxProps{
+		ID:      "demo-tip",
+		Role:    "tooltip",
+		Ref:     tip,
+		Popover: dom.PopoverManual,
+		Style:   s.Tip,
+	},
+		kitex.Text("Popovers sit next to their anchor and flip when space runs out."),
+	)
+})
+
+const (
+	// popoverAnchorName names the anchor the demo popover positions against.
+	popoverAnchorName = "--widgets-popover-anchor"
+
+	// inertZoneHeight keeps the inert demo zone a stable height, in px.
+	inertZoneHeight = 44
+
+	noToggleText = "No toggle event yet."
+	noReturnText = "returnValue: (none)"
+	noEventsText = "events: none yet"
+)
+
+// AnchoredPopoverStyle holds the styles for AnchoredPopoverDemo.
+type AnchoredPopoverStyle struct {
+	Trigger style.Style
+	Panel   style.Style
+	Title   style.Style
+	Readout style.Style
+	Close   style.Style
+}
+
+var anchoredPopoverStyle = AnchoredPopoverStyle{
+	Trigger: quietStyle.AnchorName(popoverAnchorName),
+	Panel:   anchoredTipStyle.Tip.PositionAnchor(popoverAnchorName).RowGap(8),
+	Title:   style.S().FontWeight(style.FontWeightBold),
+	Readout: hintStyle,
+	Close:   quietStyle,
+}
+
+// toggleReading is what AnchoredPopoverDemo shows of its ToggleEvents.
+type toggleReading struct {
+	Before string
+	After  string
+}
+
+// AnchoredPopoverDemo opens an auto popover that CSS anchor positioning
+// places below its trigger, flipping above when it would overflow. It reports
+// the ToggleEvents the popover fires; Escape or an outside click dismisses it.
+var AnchoredPopoverDemo = kitex.FC("AnchoredPopoverDemo", func(kitex.NoProps) kitex.Node {
+	s := anchoredPopoverStyle
+
+	panel := kitex.UseRef[*element.BoxElement](nil)
+	reading, setReading := kitex.UseState(toggleReading{})
+
+	beforeText, afterText := noToggleText, noToggleText
+	if reading().Before != "" {
+		beforeText = reading().Before
+	}
+	if reading().After != "" {
+		afterText = reading().After
+	}
+
+	showPanel := func() {
+		if panel.Current != nil {
+			_ = panel.Current.ShowPopover(dom.PopoverOptions{})
+		}
+	}
+
+	hidePanel := func() {
+		if panel.Current != nil {
+			_ = panel.Current.HidePopover()
+		}
+	}
+
+	beforeToggle := func(ev *event.ToggleEvent) {
+		next := reading()
+		next.Before = toggleSummary(ev)
+		setReading(next)
+	}
+
+	toggled := func(ev *event.ToggleEvent) {
+		next := reading()
+		next.After = toggleSummary(ev)
+		setReading(next)
+	}
+
+	return ui.Box(ui.BoxProps{},
+		ui.Button(ui.ButtonProps{
+			ID:      "demo-popover-trigger",
+			Style:   s.Trigger,
+			OnPress: showPanel,
+		},
+			kitex.Text("Open anchored popover"),
+		),
+		ui.Box(ui.BoxProps{
+			ID:             "demo-popover",
+			Style:          s.Panel,
+			Popover:        dom.PopoverAuto,
+			Ref:            panel,
+			OnBeforeToggle: beforeToggle,
+			OnToggle:       toggled,
+		},
+			ui.Box.Style(s.Title,
+				kitex.Text("Anchored popover"),
+			),
+			kitex.Text("Bottom-start of its trigger, flipping when space runs out."),
+			ui.Button(ui.ButtonProps{
+				ID:      "demo-popover-close",
+				Style:   s.Close,
+				OnPress: hidePanel,
+			},
+				kitex.Text("Close"),
+			),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-popover-before", Style: s.Readout},
+			kitex.Text("beforetoggle: "+beforeText),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-popover-toggle", Style: s.Readout},
+			kitex.Text("toggle: "+afterText),
+		),
 	)
 })
 
@@ -1120,6 +1264,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 				OnConfirm: confirm,
 			})
 		}),
+		ModalDialogDemo.Props(kitex.NoProps{}),
 	)
 })
 
@@ -1162,10 +1307,17 @@ type ResetDialogProps struct {
 var ResetDialog = kitex.FC("ResetDialog", func(p ResetDialogProps) kitex.Node {
 	s := resetDialogStyle
 
+	handleClose := func(event.Event) {
+		p.OnDismiss()
+	}
+
 	return ui.Dialog(ui.DialogProps{
 		ID:              "demo-dialog",
 		AccessibleLabel: "Reset settings",
-		OnCancel:        p.OnDismiss,
+		Open:            true,
+		Modal:           true,
+		ClosedBy:        dom.DialogClosedByAny,
+		OnClose:         handleClose,
 	},
 		ui.Box.Style(s.Panel,
 			Block.Props(blockProps{Style: s.Title, Text: "Reset settings?"}),
@@ -1192,6 +1344,221 @@ var ResetDialog = kitex.FC("ResetDialog", func(p ResetDialogProps) kitex.Node {
 		),
 	)
 })
+
+// ModalDialogStyle holds the styles for ModalDialogDemo.
+type ModalDialogStyle struct {
+	Section style.Style
+	Scrim   style.Style
+	Panel   style.Style
+	Title   style.Style
+	Body    style.Style
+	Actions style.Style
+	Quiet   style.Style
+	Primary style.Style
+	Readout style.Style
+}
+
+var modalDialogStyle = ModalDialogStyle{
+	Section: columnStyle.MarginTop(12),
+	Scrim:   style.S().Background(style.RGBA(15, 23, 42, 42)),
+	Panel:   resetDialogStyle.Panel,
+	Title:   resetDialogStyle.Title,
+	Body:    resetDialogStyle.Body,
+	Actions: resetDialogStyle.Actions,
+	Quiet:   quietStyle,
+	Primary: primaryStyle,
+	Readout: hintStyle,
+}
+
+// dialogReading is what ModalDialogDemo shows of its dialog events.
+type dialogReading struct {
+	ReturnValue string
+	Events      string
+}
+
+// ModalDialogDemo opens a native modal <dialog> that Escape, a backdrop click
+// (ClosedBy any) or its buttons close, and reports the returnValue it closes
+// with. An inert zone below shows a subtree that ignores input.
+var ModalDialogDemo = kitex.FC("ModalDialogDemo", func(kitex.NoProps) kitex.Node {
+	s := modalDialogStyle
+
+	dialog := kitex.UseRef[*element.DialogElement](nil)
+	reading, setReading := kitex.UseState(dialogReading{})
+
+	returnText := noReturnText
+	if reading().ReturnValue != "" {
+		returnText = "returnValue: " + reading().ReturnValue
+	}
+
+	eventsText := noEventsText
+	if reading().Events != "" {
+		eventsText = "events: " + reading().Events
+	}
+
+	show := func() {
+		if dialog.Current != nil {
+			_ = dialog.Current.ShowModal()
+		}
+	}
+
+	confirm := func() {
+		if dialog.Current != nil {
+			dialog.Current.Close("confirm")
+		}
+	}
+
+	cancel := func() {
+		if dialog.Current != nil {
+			dialog.Current.Close("cancel")
+		}
+	}
+
+	onCancel := func(event.Event) {
+		setReading(withDialogEvent(reading(), "cancel"))
+	}
+
+	onClose := func(event.Event) {
+		next := withDialogEvent(reading(), "close")
+		if dialog.Current != nil {
+			next.ReturnValue = dialog.Current.ReturnValue()
+		}
+
+		setReading(next)
+	}
+
+	return ui.Box.Style(s.Section,
+		ui.Button(ui.ButtonProps{
+			ID:      "demo-modal-open",
+			Style:   s.Primary,
+			OnPress: show,
+		},
+			kitex.Text("Open <dialog>"),
+		),
+		ui.Dialog(ui.DialogProps{
+			ID:              "demo-modal",
+			AccessibleLabel: "Confirm change",
+			Style:           s.Scrim,
+			ClosedBy:        dom.DialogClosedByAny,
+			Ref:             dialog,
+			OnCancel:        onCancel,
+			OnClose:         onClose,
+		},
+			ui.Box.Style(s.Panel,
+				ui.Box.Style(s.Title,
+					kitex.Text("Apply this change?"),
+				),
+				ui.Box.Style(s.Body,
+					kitex.Text("Escape and a backdrop click fire cancel, then close."),
+				),
+				ui.Box.Style(s.Actions,
+					ui.Button(ui.ButtonProps{
+						ID:      "demo-modal-cancel",
+						Style:   s.Quiet,
+						OnPress: cancel,
+					},
+						kitex.Text("Cancel"),
+					),
+					ui.Button(ui.ButtonProps{
+						ID:      "demo-modal-confirm",
+						Style:   s.Primary,
+						OnPress: confirm,
+					},
+						kitex.Text("Confirm"),
+					),
+				),
+			),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-modal-return", Style: s.Readout},
+			kitex.Text(returnText),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-modal-events", Style: s.Readout},
+			kitex.Text(eventsText),
+		),
+		InertDemo.Props(kitex.NoProps{}),
+	)
+})
+
+// InertDemoStyle holds the styles for InertDemo.
+type InertDemoStyle struct {
+	Zone    style.Style
+	Button  style.Style
+	Readout style.Style
+}
+
+var inertDemoStyle = InertDemoStyle{
+	Zone: style.S().
+		Display(style.DisplayFlex).
+		AlignItems(style.AlignCenter).
+		Height(style.Px(inertZoneHeight)).
+		Padding(0, 10).
+		Border(style.BorderRounded(1, demoutil.Line, 8)),
+	Button:  quietStyle,
+	Readout: hintStyle,
+}
+
+// InertDemo toggles the inert attribute of a zone whose button then ignores
+// pointer and keyboard input.
+var InertDemo = kitex.FC("InertDemo", func(kitex.NoProps) kitex.Node {
+	s := inertDemoStyle
+
+	inert, setInert := kitex.UseState(false)
+	presses, setPresses := kitex.UseState(0)
+
+	toggle := func() {
+		setInert(!inert())
+	}
+
+	press := func() {
+		setPresses(presses() + 1)
+	}
+
+	return ui.Box(ui.BoxProps{},
+		ui.Button(ui.ButtonProps{
+			ID:      "demo-inert-toggle",
+			Style:   s.Button,
+			OnPress: toggle,
+		},
+			kitex.Text("Toggle inert"),
+		),
+		ui.Box(ui.BoxProps{
+			ID:    "demo-inert-zone",
+			Style: s.Zone,
+			Inert: inert(),
+		},
+			ui.Button(ui.ButtonProps{
+				ID:      "demo-inert-target",
+				Style:   s.Button,
+				OnPress: press,
+			},
+				kitex.Text("Press me"),
+			),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-inert-state", Style: s.Readout},
+			kitex.Textf("Zone inert: %t", inert()),
+		),
+		ui.Box(ui.BoxProps{ID: "demo-inert-presses", Style: s.Readout},
+			kitex.Textf("Zone button presses: %d", presses()),
+		),
+	)
+})
+
+// toggleSummary describes the state change a ToggleEvent reports.
+func toggleSummary(ev *event.ToggleEvent) string {
+	return fmt.Sprintf("%s -> %s", ev.OldState, ev.NewState)
+}
+
+// withDialogEvent returns the reading with name appended to its event log.
+func withDialogEvent(reading dialogReading, name string) dialogReading {
+	if reading.Events == "" {
+		reading.Events = name
+
+		return reading
+	}
+
+	reading.Events += ", " + name
+
+	return reading
+}
 
 func onOff(on bool) string {
 	if on {
@@ -1343,15 +1710,17 @@ var entries = []entry{
 		Demo:    ImageDemo,
 	},
 	{
-		ID: "overlay", Category: "overlays", Name: "Overlay", Tag: "ui.Overlay",
-		Summary: "A layer anchored to another element. It flips to the other side " +
-			"when space runs out.",
+		ID: "popover", Category: "overlays", Name: "Popover", Tag: "ui.Box",
+		Summary: "A popover anchored to another element. It flips to the other side " +
+			"when space runs out. An auto popover reports its toggle events and " +
+			"closes on Escape or an outside click.",
 		Demo: OverlayDemo,
 	},
 	{
 		ID: "dialog", Category: "overlays", Name: "Dialog", Tag: "ui.Dialog",
 		Summary: "A modal layer that dims the window, traps focus, and closes on " +
-			"Escape or a click outside.",
+			"Escape or a click outside. A native dialog reports its return " +
+			"value, and an inert subtree ignores input.",
 		Demo: DialogDemo,
 	},
 }
