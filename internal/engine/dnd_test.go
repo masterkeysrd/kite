@@ -633,6 +633,63 @@ func TestDragSessionExternalDropDeliversFiles(t *testing.T) {
 	}
 }
 
+func TestDragSessionExternalEnterWithoutFilesAdvertisesFiles(t *testing.T) {
+	f := newDndFixture()
+	f.session.Hit = func(geom.Point) dom.Node { return f.target }
+
+	var (
+		enterTypes []string
+		overTypes  []string
+		overFiles  []*blob.File
+		dropFiles  []*blob.File
+	)
+	real := []*blob.File{
+		blob.NewFile([]byte("a"), "a.txt", blob.FileOptions{}),
+		blob.NewFile([]byte("b"), "b.txt", blob.FileOptions{}),
+	}
+
+	f.hook[event.EventDragEnter] = func(ev *event.DragEvent) {
+		enterTypes = ev.DataTransfer().Types()
+	}
+	f.hook[event.EventDragOver] = func(ev *event.DragEvent) {
+		overTypes = ev.DataTransfer().Types()
+		overFiles = ev.DataTransfer().Files()
+
+		if slices.Contains(overTypes, "Files") {
+			ev.PreventDefault()
+		}
+	}
+	f.hook[event.EventDrop] = func(ev *event.DragEvent) {
+		dropFiles = ev.DataTransfer().Files()
+		ev.PreventDefault()
+	}
+
+	f.session.ExternalEnter(geom.Point{X: 1}, nil)
+	f.session.ExternalOver(geom.Point{X: 2})
+
+	if want := []string{"Files"}; !slices.Equal(enterTypes, want) {
+		t.Errorf("dragenter Types() = %v, want %v", enterTypes, want)
+	}
+	if want := []string{"Files"}; !slices.Equal(overTypes, want) {
+		t.Errorf("dragover Types() = %v, want %v", overTypes, want)
+	}
+	if overFiles != nil {
+		t.Errorf("dragover Files() = %v, want nil", overFiles)
+	}
+
+	f.session.ExternalDrop(geom.Point{X: 2}, real)
+
+	if !slices.Equal(dropFiles, real) {
+		t.Errorf("drop Files() = %v, want only the dropped files", dropFiles)
+	}
+	if f.entry(t, event.EventDrop).mode != datatransfer.ModeReadOnly {
+		t.Error("drop must see a read-only store")
+	}
+	if f.session.Active() {
+		t.Error("session active after ExternalDrop")
+	}
+}
+
 func TestDragSessionExternalLeaveFiresDragLeave(t *testing.T) {
 	f := newDndFixture()
 	f.session.Hit = func(geom.Point) dom.Node { return f.target }
@@ -709,5 +766,28 @@ func TestEffectFor(t *testing.T) {
 		if got := effectFor(tc.allowed); got != tc.want {
 			t.Errorf("effectFor(%q) = %q, want %q", tc.allowed, got, tc.want)
 		}
+	}
+}
+
+// BenchmarkDragSessionMoveOver measures one mouse move of a running drag:
+// the session fires drag on the source and dragover on the accepting target.
+func BenchmarkDragSessionMoveOver(b *testing.B) {
+	f := newDndFixture()
+	f.acceptDrops()
+
+	f.press()
+	f.moveTo(dndThreshold, f.target)
+
+	moves := [2]*event.MouseEvent{
+		dndMouse(event.EventMouseMove, dndThreshold+1, f.target),
+		dndMouse(event.EventMouseMove, dndThreshold+2, f.target),
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := range b.N {
+		f.log = f.log[:0]
+		f.session.Handle(moves[i%len(moves)])
 	}
 }

@@ -32,6 +32,11 @@ var (
 	selArrayWithObject      = objc.RegisterName("arrayWithObject:")
 	selCount                = objc.RegisterName("count")
 	selObjectAtIndex        = objc.RegisterName("objectAtIndex:")
+
+	selPrepareForDragOperation = objc.RegisterName("prepareForDragOperation:")
+	selURLWithString           = objc.RegisterName("URLWithString:")
+	selFilePathURL             = objc.RegisterName("filePathURL")
+	selPath                    = objc.RegisterName("path")
 )
 
 // msgDraggingLocation sends draggingLocation, which returns an NSPoint.
@@ -39,7 +44,7 @@ var msgDraggingLocation func(objc.ID, objc.SEL) foundation.Point
 
 // dropMethods lists the NSDraggingDestination methods of the view class.
 func dropMethods() []objc.MethodDef {
-	foundation.RegisterMsgSendStret(&msgDraggingLocation)
+	foundation.RegisterMsgSend(&msgDraggingLocation)
 
 	phase := func(selector objc.SEL, phase backend.DropPhase) objc.MethodDef {
 		return objc.MethodDef{
@@ -66,6 +71,13 @@ func dropMethods() []objc.MethodDef {
 		},
 	}
 
+	prepare := objc.MethodDef{
+		Cmd: selPrepareForDragOperation,
+		Fn: func(self objc.ID, _ objc.SEL, _ objc.ID) bool {
+			return windows[self] != nil
+		},
+	}
+
 	perform := objc.MethodDef{
 		Cmd: selPerformDragOperation,
 		Fn: func(self objc.ID, _ objc.SEL, info objc.ID) bool {
@@ -79,6 +91,7 @@ func dropMethods() []objc.MethodDef {
 		phase(selDraggingEntered, backend.DropEnter),
 		phase(selDraggingUpdated, backend.DropOver),
 		exited,
+		prepare,
 		perform,
 	}
 }
@@ -144,11 +157,45 @@ func draggedPaths(info objc.ID) []string {
 		item := foundation.Send1(items, selObjectAtIndex, uintptr(index))
 		urlID := foundation.Send1(item, selStringForType, uintptr(fileType.ID()))
 
-		uri := foundation.StringFromID(urlID).GoString()
-		if path, ok := platform.FileURIPath(uri); ok {
+		if path, ok := resolveDraggedURL(urlID); ok {
 			paths = append(paths, path)
 		}
 	}
 
 	return paths
+}
+
+// resolveDraggedURL turns a dragged file URL string into a POSIX path. It
+// resolves Finder file-reference URLs (file:///.file/id=...) through NSURL
+// and falls back to parsing a plain file URI.
+func resolveDraggedURL(urlID objc.ID) (string, bool) {
+	if urlID == 0 {
+		return "", false
+	}
+
+	nsURL := foundation.Send1(objc.ID(objc.GetClass("NSURL")), selURLWithString, uintptr(urlID))
+	if nsURL != 0 {
+		if path, ok := filePathOf(nsURL); ok {
+			return path, true
+		}
+	}
+
+	return platform.FileURIPath(foundation.StringFromID(urlID).GoString())
+}
+
+// filePathOf returns the POSIX path of an NSURL that names a file.
+func filePathOf(nsURL objc.ID) (string, bool) {
+	pathURL := foundation.Send0(nsURL, selFilePathURL)
+	if pathURL == 0 {
+		return "", false
+	}
+
+	pathID := foundation.Send0(pathURL, selPath)
+	if pathID == 0 {
+		return "", false
+	}
+
+	path := foundation.StringFromID(pathID).GoString()
+
+	return path, path != ""
 }

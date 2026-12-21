@@ -48,19 +48,20 @@ type DragSession struct {
 	// logical units. Zero starts the drag on the first movement.
 	Threshold float32
 
-	phase        dragPhase
-	source       dom.Element
-	current      dom.Element
-	pressAt      geom.Point
-	screen       geom.Point
-	client       geom.Point
-	mods         key.Mod
-	buttons      uint16
-	dropAllowed  bool
-	hasFiles     bool
-	swallowClick bool
-	data         *datatransfer.DataTransfer
-	store        *datatransfer.Store
+	phase            dragPhase
+	source           dom.Element
+	current          dom.Element
+	pressAt          geom.Point
+	screen           geom.Point
+	client           geom.Point
+	mods             key.Mod
+	buttons          uint16
+	dropAllowed      bool
+	hasFiles         bool
+	placeholderFiles bool
+	swallowClick     bool
+	data             *datatransfer.DataTransfer
+	store            *datatransfer.Store
 }
 
 // Active reports whether a drag is running, internal or external.
@@ -124,8 +125,9 @@ func (s *DragSession) Cancel() {
 
 // ExternalEnter starts a drag that came from outside the app at pos, such as
 // files dragged from the desktop. The files are visible by name and type but
-// their payload stays hidden until the drop. It does nothing while another
-// drag is running.
+// their payload stays hidden until the drop. Without files, the drag still
+// advertises the Files type, like a browser does before the drop. It does
+// nothing while another drag is running.
 func (s *DragSession) ExternalEnter(pos geom.Point, files []*blob.File) {
 	if s.phase != dragIdle {
 		return
@@ -133,7 +135,13 @@ func (s *DragSession) ExternalEnter(pos geom.Point, files []*blob.File) {
 
 	s.data, s.store = datatransfer.NewStore(datatransfer.ModeProtected)
 	s.phase = dragExternal
-	s.populate(files)
+
+	if len(files) > 0 {
+		s.populate(files)
+	} else {
+		s.populatePlaceholder()
+	}
+
 	s.moveExternal(pos)
 }
 
@@ -167,6 +175,12 @@ func (s *DragSession) ExternalDrop(pos geom.Point, files []*blob.File) {
 	}
 	if s.phase != dragExternal {
 		return
+	}
+
+	if s.placeholderFiles {
+		s.data, s.store = datatransfer.NewStore(datatransfer.ModeProtected)
+		s.placeholderFiles = false
+		s.hasFiles = false
 	}
 
 	s.populate(files)
@@ -427,6 +441,14 @@ func (s *DragSession) populate(files []*blob.File) {
 	for _, file := range files {
 		s.store.PopulateFile(file)
 	}
+}
+
+// populatePlaceholder advertises one empty file so listeners see the Files
+// type while the platform has not yet revealed what is being dragged.
+// ExternalDrop replaces it with the real files.
+func (s *DragSession) populatePlaceholder() {
+	s.store.PopulateFile(blob.NewFile(nil, "", blob.FileOptions{}))
+	s.placeholderFiles = true
 }
 
 // clear forgets the drag and returns to idle.
