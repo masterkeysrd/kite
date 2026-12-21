@@ -18,5 +18,6 @@ func (w *Window) Capabilities() backend.Caps {
 		backend.CapOpacity | backend.CapTitleBar | backend.CapWindowControls |
 		backend.CapHitTestRegions | backend.CapWindowSize | backend.CapWindowPosition |
 		backend.CapDisplay | backend.CapAlwaysOnTop | backend.CapFullscreen |
-		backend.CapWindowState | backend.CapActivation
+		backend.CapWindowState | backend.CapActivation |
+		backend.CapOutboundDrag
 }

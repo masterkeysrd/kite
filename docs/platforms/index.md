@@ -35,6 +35,12 @@ each draw. Set `Config.KeepLast` to retain a copy per window.
 Only headless `GPUOffscreen` advertises `CapCapture` for device pixels. Native
 swapchains and web canvases leave `Frame.Image` nil.
 
+Headless windows advertise `CapOutboundDrag`. `Driver.PendingOutboundDrag`
+shows the drag the app handed to the simulated OS and
+`Driver.CompleteOutboundDrag` ends it with the effect a receiver performed, so
+tests cover the whole path to `dragend`. `Driver.NoOutboundDrag` simulates a
+backend without it.
+
 ## Live resize
 
 Frames stay at the top left at their recorded scale. Uncovered pixels use the theme
@@ -165,6 +171,7 @@ Closing a window releases its slot and removes only a canvas the backend created
 | Backdrop (`BackdropTransparent` and materials) | Yes | Yes | Yes | `BackdropTransparent` with an ARGB visual | `BackdropTransparent` when created with it |
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
 | External file drop (`RawDropEvent` into the `drag*` / `drop` events) | Yes (`NSDraggingDestination`) | Yes (`WM_DROPFILES`, delivered as one drop) | — (no `wl_data_device` binding yet) | Yes (XDND v5, `text/uri-list`) | Yes (`dragenter` / `dragover` / `drop`) |
+| Outbound drag-and-drop (an in-app drag that leaves the window continues in other apps, then fires `dragend`; `CapOutboundDrag`, `Window.StartOutboundDrag`) | Yes (`NSDraggingSession`) | Yes (OLE `DoDragDrop`) | — (needs the input serial) | Yes (XDND v5 source) | — (a canvas cannot drag out of the page) |
 | Runtime titlebar style | Yes | Yes | Yes | Yes | — |
 | Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |
 | Live size, size limits, resizable | Yes | Yes | Yes | Yes | — |

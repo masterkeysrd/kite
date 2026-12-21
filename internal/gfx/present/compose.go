@@ -191,6 +191,13 @@ func (w *composed) correctBackdrop(done func(bool)) {
 	})
 }
 
+func (w *composed) StartOutboundDrag(req backend.OutboundDrag, done func(backend.DragEffect)) {
+	complete := w.reserve()
+	w.Window.StartOutboundDrag(req, func(effect backend.DragEffect) {
+		complete(func() { done(effect) })
+	})
+}
+
 func (w *composed) SetBackdrop(b theme.Backdrop, done func(bool)) {
 	done = w.ordered(done)
 	if !w.Capabilities().Has(backend.CapBackdrop) {

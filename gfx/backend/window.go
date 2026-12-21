@@ -286,6 +286,12 @@ type Window interface {
 	SetTitleBarStyle(TitleBarStyle, func(bool))
 	// SetBackdrop reports whether a nonopaque backdrop became active.
 	SetBackdrop(theme.Backdrop, func(bool))
+	// StartOutboundDrag hands a running in-app drag to the OS from any
+	// goroutine without waiting. The OS shows the drag over other applications
+	// until the user drops or cancels it, then PollEvents answers with the
+	// operation the receiver performed. Windows without CapOutboundDrag, and
+	// drags that are canceled or rejected, answer [DragEffectNone].
+	StartOutboundDrag(OutboundDrag, func(DragEffect))
 }
 
 // IMECaret anchors candidate windows in logical client coordinates.

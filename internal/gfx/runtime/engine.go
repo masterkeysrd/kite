@@ -672,6 +672,7 @@ func (e *Window) initInput() {
 		Document:  e.doc,
 		Hit:       e.dragHit,
 		Bounds:    e.dragBounds,
+		Viewport:  e.dragViewport,
 		Threshold: dragThreshold,
 	}
 	e.doc.AddEventListener(event.EventSelectionChange, func(event.Event) {

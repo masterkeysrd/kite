@@ -102,3 +102,8 @@ func (Window) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool)) { done(
 
 // SetBackdrop answers false inline.
 func (Window) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
+
+// StartOutboundDrag answers [backend.DragEffectNone] inline.
+func (Window) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}

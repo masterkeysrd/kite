@@ -41,6 +41,12 @@ func (*controlsTestWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(b
 	done(false)
 }
 func (*controlsTestWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
+func (*controlsTestWindow) StartOutboundDrag(
+	_ backend.OutboundDrag,
+	done func(backend.DragEffect),
+) {
+	done(backend.DragEffectNone)
+}
 
 // controlsTestWindow answers inline only in controls tests without a backend or app.
 type controlsTestWindow struct {

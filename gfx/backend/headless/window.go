@@ -81,6 +81,7 @@ func (w *native) Hide(done func()) {
 func (w *Window) stop() {
 	if !w.closed.Swap(true) {
 		w.ticks.Stop()
+		w.app.cancelOutbound(w)
 		if w.app.cfg.Driver.app != nil {
 			w.app.mu.Lock()
 			w.app.closed = append(w.app.closed, w)

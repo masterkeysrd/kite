@@ -114,6 +114,10 @@ type Window struct {
 	// "Window move completed without beginning"); the drag starts on the
 	// first mouseDragged event instead.
 	pendingDrag bool
+	// lastMouseEvent is the retained mouse-down or mouse-dragged event of the
+	// button that is held, which AppKit needs to start an outbound drag. It
+	// is nil while no button is held.
+	lastMouseEvent appkit.Event
 }
 
 func openWindow(opts backend.WindowOptions, appOwner *App, in backend.Inbox) (*Window, error) {
@@ -1044,6 +1048,7 @@ func (w *Window) dispose() {
 		return
 	}
 	w.displayClock.close()
+	w.rememberMouseEvent(appkit.Event{})
 	if w.menuBarCleanup != nil {
 		w.menuBarCleanup()
 		w.menuBarCleanup = nil

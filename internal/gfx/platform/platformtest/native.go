@@ -98,6 +98,11 @@ func (*Native) SetTitleBarStyle(backend.TitleBarStyle) bool { return false }
 // SetBackdrop reports that no backdrop is active.
 func (*Native) SetBackdrop(theme.Backdrop) bool { return false }
 
+// StartOutboundDrag answers [backend.DragEffectNone]: no OS drag session runs.
+func (*Native) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}
+
 // BackdropActive reports that no backdrop is active.
 func (*Native) BackdropActive() bool { return false }
 

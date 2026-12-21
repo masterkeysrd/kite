@@ -286,6 +286,7 @@ type Window struct {
 	connFD          int
 	wmDelete        uintptr
 	drop            dropState
+	outbound        *outboundSource
 	netWMName       uintptr
 	utf8String      uintptr
 	motifHints      uintptr
@@ -1237,6 +1238,7 @@ func (w *Window) Wake() {
 // Close closes the window and wakes the event loop.
 func (w *Window) Close() {
 	if !w.closed.Swap(true) {
+		w.finishOutbound(backend.DragEffectNone)
 		w.closeInputMethod()
 	}
 	w.mu.Lock()
@@ -1302,6 +1304,10 @@ func (w *Window) dispose() {
 }
 
 func (w *Window) handleEvent(ev *xEvent) {
+	if w.outbound != nil && w.outboundEvent(ev) {
+		return
+	}
+
 	switch ev.typ() {
 	case genericEvent:
 		w.presentComplete(ev)

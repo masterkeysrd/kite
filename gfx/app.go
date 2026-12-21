@@ -541,6 +541,7 @@ func (d *windowEvents) runWindow(appearance windowTheme, width, height, scale fl
 		runtime.BindWindow(d.eng, d)
 		appearance.bind(d.eng, d.main)
 		wireWindowOpacityTarget(d.win, d.eng)
+		runtime.BindOutboundDrag(d.eng, d.win)
 		d.eng.Resize(width, height, scale)
 		d.wireShell()
 		if p := d.s.panel; p != nil {

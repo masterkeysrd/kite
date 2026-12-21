@@ -3,9 +3,12 @@
 package cocoa
 
 import (
+	"strings"
+
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
@@ -13,10 +16,21 @@ import (
 // fileURLType is the pasteboard type NSPasteboardTypeFileURL names.
 const fileURLType = "public.file-url"
 
-// dragOperationNone and dragOperationCopy are NSDragOperation values.
+// The NSDragOperation values a drag source offers and a receiver performs.
 const (
-	dragOperationNone uint64 = 0
-	dragOperationCopy uint64 = 1
+	dragOperationNone    uint64 = 0
+	dragOperationCopy    uint64 = 1
+	dragOperationLink    uint64 = 2
+	dragOperationGeneric uint64 = 4
+	dragOperationMove    uint64 = 16
+	dragOperationDelete  uint64 = 32
+)
+
+// Pasteboard types an outbound text drag offers for the common MIME types.
+const (
+	plainTextType = "public.utf8-plain-text"
+	htmlType      = "public.html"
+	urlType       = "public.url"
 )
 
 var (
@@ -37,6 +51,11 @@ var (
 	selURLWithString           = objc.RegisterName("URLWithString:")
 	selFilePathURL             = objc.RegisterName("filePathURL")
 	selPath                    = objc.RegisterName("path")
+
+	selAlloc         = objc.RegisterName("alloc")
+	selInit          = objc.RegisterName("init")
+	selAutorelease   = objc.RegisterName("autorelease")
+	selSetStringType = objc.RegisterName("setString:forType:")
 )
 
 // msgDraggingLocation sends draggingLocation, which returns an NSPoint.
@@ -198,4 +217,109 @@ func filePathOf(nsURL objc.ID) (string, bool) {
 	path := foundation.StringFromID(pathID).GoString()
 
 	return path, path != ""
+}
+
+// dragOperationMask maps the effects a source allows to an NSDragOperation
+// mask.
+func dragOperationMask(effects backend.DragEffect) uint64 {
+	var mask uint64
+
+	if effects.Has(backend.DragEffectCopy) {
+		mask |= dragOperationCopy
+	}
+
+	if effects.Has(backend.DragEffectMove) {
+		mask |= dragOperationMove
+	}
+
+	if effects.Has(backend.DragEffectLink) {
+		mask |= dragOperationLink
+	}
+
+	return mask
+}
+
+// dragEffectOf maps the NSDragOperation a receiver performed to an effect.
+// A generic operation is a copy and a delete is the move that removes the
+// source.
+func dragEffectOf(operation uint64) backend.DragEffect {
+	switch {
+	case operation&(dragOperationMove|dragOperationDelete) != 0:
+		return backend.DragEffectMove
+	case operation&(dragOperationCopy|dragOperationGeneric) != 0:
+		return backend.DragEffectCopy
+	case operation&dragOperationLink != 0:
+		return backend.DragEffectLink
+	default:
+		return backend.DragEffectNone
+	}
+}
+
+// pasteboardTypeOf maps a MIME type to the pasteboard type receivers on macOS
+// read. Types without a system equivalent travel under their own name.
+func pasteboardTypeOf(mime string) string {
+	switch strings.ToLower(mime) {
+	case "", "text", "text/plain":
+		return plainTextType
+	case "text/html":
+		return htmlType
+	case "text/uri-list", "url":
+		return urlType
+	default:
+		return strings.ToLower(mime)
+	}
+}
+
+// newTextPasteboardItem returns an autoreleased NSPasteboardItem that carries
+// every text item of items under its pasteboard type, or 0 when there is none.
+func newTextPasteboardItem(items []backend.OutboundDragItem) objc.ID {
+	var board objc.ID
+
+	for _, item := range items {
+		if item.IsFile {
+			continue
+		}
+
+		if board == 0 {
+			if appkit.EnsureInitialized() != nil {
+				return 0
+			}
+
+			class := objc.ID(objc.GetClass("NSPasteboardItem"))
+			board = foundation.Send0(foundation.Send0(class, selAlloc), selInit)
+		}
+
+		foundation.Send2(
+			board,
+			selSetStringType,
+			uintptr(foundation.NewString(item.Data).ID()),
+			uintptr(foundation.NewString(pasteboardTypeOf(item.Type)).ID()),
+		)
+	}
+
+	if board != 0 {
+		foundation.Send0(board, selAutorelease)
+	}
+
+	return board
+}
+
+// pasteboardWriters returns the NSPasteboardWriting objects an outbound drag
+// offers: one pasteboard item with all the text, then one NSURL per file that
+// has a path. Files held in memory have no path to offer and are skipped. Every
+// writer is autoreleased: the dragging items that take them retain them.
+func pasteboardWriters(items []backend.OutboundDragItem) []objc.ID {
+	var writers []objc.ID
+
+	if text := newTextPasteboardItem(items); text != 0 {
+		writers = append(writers, text)
+	}
+
+	for _, item := range items {
+		if item.IsFile && item.File.Path != "" {
+			writers = append(writers, foundation.NewFileURL(item.File.Path).ID())
+		}
+	}
+
+	return writers
 }

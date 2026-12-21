@@ -95,6 +95,8 @@ type x11ABI interface {
 	ungrabPointer(dpy uintptr, time uint64) int32
 	//gencabi:sym XSendEvent
 	sendEvent(dpy, w uintptr, propagate int32, mask int64, ev *xEvent) int32
+	//gencabi:sym XSetSelectionOwner
+	setSelectionOwner(dpy, selection, owner uintptr, time uint64) int32
 	//gencabi:sym XMatchVisualInfo
 	matchVisualInfo(dpy uintptr, screen, depth, class int32, vinfo *xVisualInfo) int32
 	//gencabi:sym XCreateColormap

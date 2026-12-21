@@ -14,7 +14,8 @@
 // host: it arms on a press, starts after the pointer travels its threshold,
 // fires the drag events with a protected data store and swallows the mouse
 // events of the gesture. Its External methods accept drags from outside the
-// app.
+// app. When the pointer leaves the viewport, a host that set Outbound hands
+// the drag to the OS and the session waits for FinishOutbound.
 //
 // Sync projects the DOM
 // into a render tree, Style resolves computed styles, and Layout builds fragments.

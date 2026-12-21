@@ -194,6 +194,9 @@ func (w *runFakeWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(bool
 func (w *runFakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 	w.enqueue(func() { done(false) })
 }
+func (w *runFakeWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	w.enqueue(func() { done(backend.DragEffectNone) })
+}
 
 type runFakeWindow struct {
 	backend *runFakeApp

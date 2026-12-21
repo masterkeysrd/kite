@@ -73,6 +73,9 @@ func (*fakeWindow) ColorScheme() theme.Scheme                     { return theme
 func (*fakeWindow) ShowWindowMenu(_ geom.Point, done func(bool))  { done(false) }
 func (*fakeWindow) SetTransparency(_ float32, done func(bool))    { done(false) }
 func (*fakeWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) { done(false) }
+func (*fakeWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}
 func (*fakeWindow) ShowContextMenu(_ menu.Menu, _ geom.Point, done func(bool)) {
 	done(false)
 }

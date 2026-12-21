@@ -27,6 +27,9 @@ const (
 	dragReleasing
 	// dragExternal means a drag from outside the app is over the document.
 	dragExternal
+	// dragOutbound means an in-app drag left the viewport and the OS runs it
+	// over other applications until it reports the outcome.
+	dragOutbound
 )
 
 // primaryButtons is the pressed-button mask of the primary button.
@@ -45,6 +48,27 @@ type DragGhost struct {
 	Origin geom.Point
 	// Opacity is the preview opacity, 0.65 for a running drag.
 	Opacity float32
+}
+
+// OutboundDragRequest is an in-app drag handed to the OS so other
+// applications can receive it.
+type OutboundDragRequest struct {
+	// Source is the element the drag started on.
+	Source dom.Element
+	// Element is the SetDragImage element or, by default, the drag source:
+	// the element a host rasterizes into the OS drag preview.
+	Element dom.Element
+	// Opacity is the opacity of the drag preview.
+	Opacity float32
+	// Position is the pointer where the drag left the viewport, in logical
+	// units.
+	Position geom.Point
+	// Hotspot is the pointer's offset inside the drag preview.
+	Hotspot geom.Point
+	// Allowed is the effectAllowed the source set, or its default.
+	Allowed datatransfer.EffectAllowed
+	// Entries is the final drag data, copied from the store.
+	Entries []datatransfer.Entry
 }
 
 // DragSession runs the WHATWG drag-and-drop processing model for one host.
@@ -67,8 +91,17 @@ type DragSession struct {
 	// spot of the source that was pressed. Nil places the hotspot at the
 	// top-left corner.
 	Bounds func(dom.Element) (geom.Rect, bool)
+	// Viewport returns the host's logical size. A running drag whose pointer
+	// leaves it is handed to Outbound. Nil keeps every drag inside the app.
+	Viewport func() geom.Size
+	// Outbound hands a drag that left the viewport to the OS and reports
+	// whether the OS took it. It must not call finish before it returns; it
+	// later calls finish once, on the host loop, with the effect a receiver
+	// performed. Nil keeps every drag inside the app.
+	Outbound func(req OutboundDragRequest, finish func(datatransfer.DropEffect)) bool
 
 	phase            dragPhase
+	outboundSeq      uint64
 	source           dom.Element
 	current          dom.Element
 	pressAt          geom.Point
@@ -87,13 +120,22 @@ type DragSession struct {
 	store            *datatransfer.Store
 }
 
-// Active reports whether a drag is running, internal or external.
+// Active reports whether a drag is running: internal, external or handed to
+// the OS.
 func (s *DragSession) Active() bool {
-	return s.phase == dragActive || s.phase == dragExternal
+	return s.phase == dragActive || s.phase == dragExternal || s.phase == dragOutbound
+}
+
+// AwaitsRelease reports whether the session ended a drag and still swallows
+// the pointer until the primary button is released. A host whose OS took the
+// release away, as when an outbound drag finishes, replays it.
+func (s *DragSession) AwaitsRelease() bool {
+	return s.phase == dragReleasing
 }
 
 // Ghost returns the floating drag preview while an in-app drag runs. It is
-// false when idle, pending, ending or during an external drag.
+// false when idle, pending, ending, handed to the OS or during an external
+// drag.
 func (s *DragSession) Ghost() (DragGhost, bool) {
 	if s.phase != dragActive || s.ghostElement == nil {
 		return DragGhost{}, false
@@ -144,7 +186,7 @@ func (s *DragSession) Handle(ev event.Event) bool {
 	case *event.KeyEvent:
 		return s.handleKey(typed)
 	case *event.PointerEvent:
-		return s.phase == dragActive || s.phase == dragReleasing
+		return s.phase == dragActive || s.phase == dragReleasing || s.phase == dragOutbound
 	case *event.MouseEvent:
 		return s.handleMouse(typed)
 	default:
@@ -263,6 +305,8 @@ func (s *DragSession) handleMouse(ev *event.MouseEvent) bool {
 		return s.handleActive(ev)
 	case dragReleasing:
 		return s.handleReleasing(ev)
+	case dragOutbound:
+		return s.handleOutbound(ev)
 	default:
 		return false
 	}
@@ -299,6 +343,10 @@ func (s *DragSession) handleActive(ev *event.MouseEvent) bool {
 
 	switch ev.Type() {
 	case event.EventMouseMove:
+		if s.leftViewport(ev.Client) && s.handOff() {
+			return true
+		}
+
 		s.advance(hitNode(ev))
 	case event.EventMouseUp:
 		if ev.Button == mouse.ButtonLeft {
@@ -323,6 +371,12 @@ func (s *DragSession) handleReleasing(ev *event.MouseEvent) bool {
 	return true
 }
 
+// handleOutbound swallows the pointer while the OS runs the drag. The OS owns
+// the button, so the host sees no release until the drag finishes.
+func (s *DragSession) handleOutbound(ev *event.MouseEvent) bool {
+	return !isHoverBoundary(ev.Type())
+}
+
 // start fires dragstart on the pressed source. It reports whether the drag
 // began and consumed ev.
 func (s *DragSession) start(ev *event.MouseEvent) bool {
@@ -341,6 +395,11 @@ func (s *DragSession) start(ev *event.MouseEvent) bool {
 	s.store.SetMode(datatransfer.ModeProtected)
 	s.chooseGhost()
 	s.phase = dragActive
+
+	if s.leftViewport(ev.Client) && s.handOff() {
+		return true
+	}
+
 	s.advance(hitNode(ev))
 
 	return true
@@ -482,6 +541,75 @@ func (s *DragSession) end() {
 	s.clear()
 }
 
+// leftViewport reports whether at lies outside the host viewport. It is false
+// when the host did not publish its size.
+func (s *DragSession) leftViewport(at geom.Point) bool {
+	if s.Viewport == nil || s.Outbound == nil {
+		return false
+	}
+
+	size := s.Viewport()
+	if size.Width <= 0 || size.Height <= 0 {
+		return false
+	}
+
+	return at.X < 0 || at.Y < 0 || at.X >= size.Width || at.Y >= size.Height
+}
+
+// handOff passes the running drag to the OS. It reports whether the OS took
+// it; on false the drag stays in the app.
+func (s *DragSession) handOff() bool {
+	entries := s.store.Snapshot()
+	if len(entries) == 0 {
+		return false
+	}
+
+	s.leaveCurrent()
+
+	s.outboundSeq++
+	seq := s.outboundSeq
+	s.phase = dragOutbound
+
+	req := OutboundDragRequest{
+		Source:   s.source,
+		Element:  s.ghostElement,
+		Opacity:  ghostOpacity,
+		Position: s.client,
+		Hotspot:  s.ghostHotspot,
+		Allowed:  s.data.EffectAllowed(),
+		Entries:  entries,
+	}
+	finish := func(effect datatransfer.DropEffect) {
+		if s.phase == dragOutbound && s.outboundSeq == seq {
+			s.FinishOutbound(effect)
+		}
+	}
+
+	if s.Outbound(req, finish) {
+		return true
+	}
+
+	s.phase = dragActive
+
+	return false
+}
+
+// FinishOutbound ends a drag the OS ran with the effect a receiver performed,
+// dropEffect none meaning canceled or rejected. It fires dragend on the source
+// and forgets the drag. The host still swallows the pointer until the button
+// release it never saw reaches it.
+func (s *DragSession) FinishOutbound(effect datatransfer.DropEffect) {
+	if s.phase != dragOutbound {
+		return
+	}
+
+	s.buttons = 0
+	s.data.SetDropEffect(effect)
+	s.end()
+
+	s.phase = dragReleasing
+}
+
 // leaveCurrent fires dragleave on the current target, if any.
 func (s *DragSession) leaveCurrent() {
 	if s.current == nil {
@@ -533,6 +661,9 @@ func (s *DragSession) clear() {
 		Hit:          s.Hit,
 		Threshold:    s.Threshold,
 		Bounds:       s.Bounds,
+		Viewport:     s.Viewport,
+		Outbound:     s.Outbound,
+		outboundSeq:  s.outboundSeq,
 		swallowClick: s.swallowClick,
 	}
 }

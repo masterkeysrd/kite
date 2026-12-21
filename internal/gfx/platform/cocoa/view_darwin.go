@@ -206,6 +206,7 @@ func registerView() error {
 				binding.selector == selRightMouseDown || binding.selector == selOtherMouseDown {
 				w.pendingDrag = false
 			}
+			w.trackMouseEvent(binding.selector, e)
 			m := w.mouse(e)
 			m.Button, m.Action = binding.button, binding.action
 			w.input(m)

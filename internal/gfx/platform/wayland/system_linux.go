@@ -20,6 +20,12 @@ func (*Window) ShowAtScreen(geom.Point) {}
 // ShowContextMenu leaves context menus to the application.
 func (*Window) ShowContextMenu(menu.Menu, float32, float32) bool { return false }
 
+// StartOutboundDrag declines: Wayland drag sources need a serial of the
+// originating input event, which Kite does not keep.
+func (*Window) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}
+
 // PlacePopup creates the role on the display thread.
 func (w *Window) PlacePopup(p platform.Placement) bool {
 	w.popupPosition, w.popupOffset = p.Position, p.Offset

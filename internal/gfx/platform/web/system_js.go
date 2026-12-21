@@ -46,6 +46,11 @@ func (*Window) SetTitleBarStyle(backend.TitleBarStyle) bool { return false }
 // PlacePopup declines native child roles in a browser.
 func (*Window) PlacePopup(platform.Placement) bool { return false }
 
+// StartOutboundDrag declines: a canvas cannot start a drag out of the page.
+func (*Window) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}
+
 // SetCanvasColor leaves the background outside the canvas to the page.
 func (*Window) SetCanvasColor(backend.Color) {}
 

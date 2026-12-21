@@ -1,8 +1,11 @@
 package integration_test
 
 import (
+	"context"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/datatransfer"
 	"github.com/masterkeysrd/kite/core/dom"
@@ -10,6 +13,9 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/mouse"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/headless"
 	gfxelement "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	gfxruntime "github.com/masterkeysrd/kite/internal/gfx/runtime"
@@ -356,5 +362,259 @@ func runGhostLifecycle(t *testing.T, p *dndPort, end func(*dndPort, geom.Point))
 
 	if p.hasGhost() {
 		t.Error("ghost survived the end of the drag")
+	}
+}
+
+// outboundLog collects what a draggable card saw during an outbound drag.
+// Listeners run on the window loop and the test reads on its own goroutine.
+type outboundLog struct {
+	mu     sync.Mutex
+	events []string
+	effect datatransfer.DropEffect
+}
+
+func (l *outboundLog) observe(ev event.Event) {
+	drag, ok := ev.(*event.DragEvent)
+	if !ok {
+		return
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.events = append(l.events, string(drag.Type()))
+
+	switch drag.Type() {
+	case event.EventDragStart:
+		drag.DataTransfer().SetData("text/plain", "payload")
+		drag.DataTransfer().SetEffectAllowed(datatransfer.EffectAllowedCopy)
+	case event.EventDragEnd:
+		l.effect = drag.DataTransfer().DropEffect()
+	}
+}
+
+func (l *outboundLog) snapshot() ([]string, datatransfer.DropEffect) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return slices.Clone(l.events), l.effect
+}
+
+// outboundApp runs an app with one 300x200 window holding a draggable card
+// and returns the window, its simulated OS window, the driver and the card's
+// center.
+func outboundApp(
+	t *testing.T,
+	log *outboundLog,
+) (*gfx.WindowHandle, *headless.Window, *gfxtest.Driver, geom.Point) {
+	t.Helper()
+
+	return outboundAppWith(t, log, nil)
+}
+
+// outboundAppWith is outboundApp with a hook that configures the simulated
+// desktop before the app starts.
+func outboundAppWith(
+	t *testing.T,
+	log *outboundLog,
+	configure func(*gfxtest.Driver),
+) (*gfx.WindowHandle, *headless.Window, *gfxtest.Driver, geom.Point) {
+	t.Helper()
+
+	fp := gfxtest.NewDriver()
+	if configure != nil {
+		configure(fp)
+	}
+
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.CreateWindow(gfx.WindowConfig{Width: 300, Height: 200})
+
+	app.OnStart(func(ctx context.Context) error {
+		_, err := win.Open().Await(ctx)
+
+		return err
+	})
+
+	finished := make(chan error, 1)
+	go func() { finished <- app.Run(context.Background()) }()
+
+	t.Cleanup(func() {
+		app.Quit()
+
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			t.Error("Run did not return after Quit")
+		}
+	})
+
+	var native *headless.Window
+
+	select {
+	case native = <-fp.Opened():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the window did not open")
+	}
+
+	center := make(chan geom.Point, 1)
+
+	win.Post(func() {
+		card := gfxelement.Box("Card")
+		card.SetDraggable(true)
+
+		for _, typ := range []event.EventType{
+			event.EventDragStart, event.EventDrag, event.EventDragEnter,
+			event.EventDragOver, event.EventDragLeave, event.EventDrop,
+			event.EventDragEnd,
+		} {
+			card.AddEventListener(typ, log.observe)
+		}
+
+		win.Body().AppendChild(card)
+
+		rect, _ := card.GetBoundingClientRect()
+		center <- geom.Point{
+			X: rect.Origin.X + rect.Size.Width/2,
+			Y: rect.Origin.Y + rect.Size.Height/2,
+		}
+	})
+
+	fp.WaitForIdle()
+
+	return win, native, fp, <-center
+}
+
+// pointer injects a primary-button mouse sample into the simulated window.
+func pointer(w *headless.Window, at geom.Point, action mouse.Action) {
+	w.Inject(&backend.RawMouseEvent{
+		X: at.X, Y: at.Y, Button: mouse.ButtonLeft, Action: action,
+	})
+}
+
+// outboundGhost reports whether the window currently paints a drag ghost.
+func outboundGhost(t *testing.T, win *gfx.WindowHandle, fp *gfxtest.Driver) bool {
+	t.Helper()
+
+	shown := make(chan bool, 1)
+
+	win.Post(func() {
+		eng, ok := gfxruntime.FromDocument(win.Body().OwnerDocument())
+		if !ok {
+			t.Error("no GFX runtime for the document")
+			shown <- false
+
+			return
+		}
+
+		_, _, _, ghost := eng.RenderView().DragGhost()
+		shown <- ghost
+	})
+
+	fp.WaitForIdle()
+
+	return <-shown
+}
+
+func TestOutboundDragHandsOffToOSAndFiresDragEnd(t *testing.T) {
+	log := &outboundLog{}
+	win, native, fp, center := outboundApp(t, log)
+
+	pointer(native, center, mouse.ActionDown)
+	pointer(native, geom.Point{X: center.X + 10, Y: center.Y}, mouse.ActionMove)
+	fp.WaitForIdle()
+
+	if _, ok := fp.PendingOutboundDrag(); ok {
+		t.Fatal("the drag left for the OS while the pointer was still in the window")
+	}
+
+	if !outboundGhost(t, win, fp) {
+		t.Fatal("no ghost while the drag runs inside the window")
+	}
+
+	pointer(native, geom.Point{X: 400, Y: center.Y}, mouse.ActionMove)
+	fp.WaitForIdle()
+
+	req, ok := fp.PendingOutboundDrag()
+	if !ok {
+		t.Fatal("the drag did not reach the OS after leaving the window")
+	}
+
+	if len(req.Items) != 1 || req.Items[0].Type != "text/plain" || req.Items[0].Data != "payload" {
+		t.Errorf("OS drag items = %+v, want the card's text/plain payload", req.Items)
+	}
+
+	if req.Allowed != backend.DragEffectCopy {
+		t.Errorf("OS drag allows %d, want copy only", req.Allowed)
+	}
+
+	if outboundGhost(t, win, fp) {
+		t.Error("the in-app ghost stayed while the OS floats the drag")
+	}
+
+	events, _ := log.snapshot()
+	if slices.Contains(events, string(event.EventDragEnd)) {
+		t.Fatalf("dragend fired before the OS finished: %v", events)
+	}
+
+	if !fp.CompleteOutboundDrag(backend.DragEffectCopy) {
+		t.Fatal("no pending OS drag to complete")
+	}
+
+	fp.WaitForIdle()
+
+	events, effect := log.snapshot()
+	if len(events) == 0 || events[len(events)-1] != string(event.EventDragEnd) {
+		t.Fatalf("events = %v, want dragend last", events)
+	}
+
+	if effect != datatransfer.DropEffectCopy {
+		t.Errorf("dragend dropEffect = %q, want copy", effect)
+	}
+
+	if outboundGhost(t, win, fp) {
+		t.Error("ghost survived the end of the OS drag")
+	}
+
+	if _, ok := fp.PendingOutboundDrag(); ok {
+		t.Error("the finished drag is still pending in the OS")
+	}
+}
+
+func TestOutboundDragCanceledByOSReportsNone(t *testing.T) {
+	log := &outboundLog{}
+	_, native, fp, center := outboundApp(t, log)
+
+	pointer(native, center, mouse.ActionDown)
+	pointer(native, geom.Point{X: center.X + 10, Y: center.Y}, mouse.ActionMove)
+	pointer(native, geom.Point{X: 400, Y: center.Y}, mouse.ActionMove)
+	fp.WaitForIdle()
+
+	if !fp.CompleteOutboundDrag(backend.DragEffectNone) {
+		t.Fatal("no pending OS drag to cancel")
+	}
+
+	fp.WaitForIdle()
+
+	if _, effect := log.snapshot(); effect != datatransfer.DropEffectNone {
+		t.Errorf("dragend dropEffect = %q, want none", effect)
+	}
+}
+
+func TestOutboundDragStaysInAppWithoutOSSupport(t *testing.T) {
+	log := &outboundLog{}
+	hide := func(fp *gfxtest.Driver) { fp.NoOutboundDrag() }
+	win, native, fp, center := outboundAppWith(t, log, hide)
+
+	pointer(native, center, mouse.ActionDown)
+	pointer(native, geom.Point{X: center.X + 10, Y: center.Y}, mouse.ActionMove)
+	pointer(native, geom.Point{X: 400, Y: center.Y}, mouse.ActionMove)
+	fp.WaitForIdle()
+
+	if _, ok := fp.PendingOutboundDrag(); ok {
+		t.Error("a window without CapOutboundDrag handed the drag to the OS")
+	}
+
+	if !outboundGhost(t, win, fp) {
+		t.Error("the drag lost its in-app ghost on a backend without outbound drags")
 	}
 }

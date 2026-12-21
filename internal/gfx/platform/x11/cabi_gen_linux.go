@@ -54,6 +54,7 @@ type x11Lib struct {
 	iconifyWindow         func(dpy uintptr, w uintptr, screen int32) int32
 	ungrabPointer         func(dpy uintptr, time uint64) int32
 	sendEvent             func(dpy uintptr, w uintptr, propagate int32, mask int64, ev *xEvent) int32
+	setSelectionOwner     func(dpy uintptr, selection uintptr, owner uintptr, time uint64) int32
 	matchVisualInfo       func(dpy uintptr, screen int32, depth int32, class int32, vinfo *xVisualInfo) int32
 	createColormap        func(dpy uintptr, w uintptr, visual uintptr, alloc int32) uintptr
 	freeColormap          func(dpy uintptr, cmap uintptr) int32
@@ -354,6 +355,13 @@ func (l *x11Lib) load() error {
 			return fmt.Errorf("x11: symbol XSendEvent unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.sendEvent, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetSelectionOwner")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSetSelectionOwner unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.setSelectionOwner, addr)
 	}
 	{
 		addr, err := purego.Dlsym(handle, "XMatchVisualInfo")

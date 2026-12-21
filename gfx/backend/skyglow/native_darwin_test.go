@@ -87,6 +87,9 @@ func (nativeLayerWindow) SetTransparency(_ float32, done func(bool))   { done(fa
 func (nativeLayerWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 	done(false)
 }
+func (nativeLayerWindow) StartOutboundDrag(_ backend.OutboundDrag, done func(backend.DragEffect)) {
+	done(backend.DragEffectNone)
+}
 func (nativeLayerWindow) MapPoint(_ geom.Point, done func(geom.Point, bool)) {
 	done(geom.Point{}, false)
 }

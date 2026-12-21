@@ -92,6 +92,9 @@ type Window interface {
 	SetTransparency(float32, func(bool))
 	// SetTitleBarStyle reports whether the requested style was accepted.
 	SetTitleBarStyle(backend.TitleBarStyle, func(bool))
+	// StartOutboundDrag hands a drag to the OS and reports the operation the
+	// receiver performed, or backend.DragEffectNone when unsupported.
+	StartOutboundDrag(backend.OutboundDrag, func(backend.DragEffect))
 	// SetColorSchemePreference queues the requested appearance.
 	SetColorSchemePreference(theme.Preference)
 	// SetControlRegions copies the hit regions before dispatch.
@@ -153,6 +156,11 @@ type Native interface {
 	SetTitleBarStyle(backend.TitleBarStyle) bool
 	// SetBackdrop reports the native effect selected on the window thread.
 	SetBackdrop(theme.Backdrop) bool
+	// StartOutboundDrag begins an OS drag session on the window thread and
+	// calls done once with the operation performed, later and from the same
+	// thread if the session outlives the call. A platform without
+	// backend.CapOutboundDrag calls done with backend.DragEffectNone.
+	StartOutboundDrag(backend.OutboundDrag, func(backend.DragEffect))
 	// BackdropActive reads the native effect on the window thread before GPU validation.
 	BackdropActive() bool
 	// PlacePopup assigns a child role or returns false if unavailable.
@@ -476,6 +484,20 @@ func (w *Commands) SetTransparency(t float32, done func(bool)) {
 // SetTitleBarStyle: any goroutine; runs on the window system's thread; never waits.
 func (w *Commands) SetTitleBarStyle(s backend.TitleBarStyle, done func(bool)) {
 	w.answer(backend.CapTitleBar, func() bool { return w.n.SetTitleBarStyle(s) }, done)
+}
+
+// StartOutboundDrag: any goroutine; runs on the window system's thread; never waits.
+func (w *Commands) StartOutboundDrag(req backend.OutboundDrag, done func(backend.DragEffect)) {
+	req.Items = slices.Clone(req.Items)
+	w.post(func() {
+		if w.closed || !w.Facts().Caps.Has(backend.CapOutboundDrag) {
+			done(backend.DragEffectNone)
+
+			return
+		}
+
+		w.n.StartOutboundDrag(req, done)
+	})
 }
 
 // SetColorSchemePreference: any goroutine; runs on the window system's thread; never waits.

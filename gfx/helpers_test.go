@@ -161,6 +161,12 @@ func (w *mockPlatformWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func
 func (w *mockPlatformWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 	w.enqueue(func() { done(false) })
 }
+func (w *mockPlatformWindow) StartOutboundDrag(
+	_ backend.OutboundDrag,
+	done func(backend.DragEffect),
+) {
+	w.enqueue(func() { done(backend.DragEffectNone) })
+}
 func (w *mockPlatformWindow) Show() { w.enqueue(w.show) }
 func (w *mockPlatformWindow) show() {
 	w.shows.Add(1)

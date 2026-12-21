@@ -988,6 +988,333 @@ func TestDragSessionGhostAbsentForExternalDrag(t *testing.T) {
 	}
 }
 
+// dndViewport is the viewport the outbound tests give the session.
+var dndViewport = geom.Size{Width: 200, Height: 100}
+
+// outboundProbe records the drags a session hands to the OS.
+type outboundProbe struct {
+	reqs   []OutboundDragRequest
+	finish func(datatransfer.DropEffect)
+	accept bool
+}
+
+// outboundFixture returns a ghost fixture with a viewport whose source drags
+// text, and a probe standing in for the OS.
+func outboundFixture(accept bool) (*dndFixture, *outboundProbe) {
+	f := ghostFixture()
+	probe := &outboundProbe{accept: accept}
+
+	f.session.Viewport = func() geom.Size { return dndViewport }
+	f.session.Outbound = func(
+		req OutboundDragRequest,
+		finish func(datatransfer.DropEffect),
+	) bool {
+		probe.reqs = append(probe.reqs, req)
+		probe.finish = finish
+
+		return probe.accept
+	}
+	f.hook[event.EventDragStart] = func(ev *event.DragEvent) {
+		ev.DataTransfer().SetData("text/plain", "payload")
+		ev.DataTransfer().SetEffectAllowed(datatransfer.EffectAllowedCopy)
+	}
+
+	return f, probe
+}
+
+// startOutbound runs the drag inside the viewport, then past its right edge.
+func (f *dndFixture) startOutbound() {
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 50, Y: 60})
+	f.moveAt(geom.Point{X: 250, Y: 60})
+}
+
+func TestDragSessionOutboundHandsDragToOS(t *testing.T) {
+	f, probe := outboundFixture(true)
+
+	f.startOutbound()
+
+	if len(probe.reqs) != 1 {
+		t.Fatalf("Outbound called %d times, want 1", len(probe.reqs))
+	}
+
+	req := probe.reqs[0]
+	if req.Source != f.source {
+		t.Errorf("request source = %v, want the drag source", req.Source)
+	}
+	if want := (geom.Point{X: 250, Y: 60}); req.Position != want {
+		t.Errorf("request position = %v, want %v", req.Position, want)
+	}
+	if want := (geom.Point{X: 5, Y: 5}); req.Hotspot != want {
+		t.Errorf("request hotspot = %v, want %v", req.Hotspot, want)
+	}
+	if req.Allowed != datatransfer.EffectAllowedCopy {
+		t.Errorf("request allowed = %q, want copy", req.Allowed)
+	}
+	if len(req.Entries) != 1 || req.Entries[0].Type != "text/plain" ||
+		req.Entries[0].Data != "payload" {
+		t.Errorf("request entries = %+v, want one text/plain payload", req.Entries)
+	}
+
+	if !f.session.Active() {
+		t.Error("session is idle while the OS runs the drag")
+	}
+	if ghost, ok := f.session.Ghost(); ok {
+		t.Errorf("ghost %+v still shown while the OS floats the drag", ghost)
+	}
+
+	wantTypes := []event.EventType{
+		event.EventDragStart,
+		event.EventDrag, event.EventDragEnter, event.EventDragOver,
+		event.EventDragLeave,
+	}
+	if got := f.types(); !slices.Equal(got, wantTypes) {
+		t.Fatalf("events = %v, want %v", got, wantTypes)
+	}
+	if got := f.entry(t, event.EventDragLeave).id; got != "target" {
+		t.Errorf("dragleave target = %q, want target", got)
+	}
+}
+
+func TestDragSessionOutboundSwallowsPointerWhileOSRuns(t *testing.T) {
+	f, probe := outboundFixture(true)
+	f.startOutbound()
+	f.log = nil
+
+	if !f.moveAt(geom.Point{X: 260, Y: 60}) {
+		t.Error("a move during the OS drag must be consumed")
+	}
+	if !f.release(260, f.target) {
+		t.Error("a release during the OS drag must be consumed")
+	}
+	if !f.session.Handle(event.NewPointerEvent(event.EventPointerMove, event.PointerEventInit{})) {
+		t.Error("a pointer event during the OS drag must be consumed")
+	}
+	if len(probe.reqs) != 1 {
+		t.Errorf("Outbound called %d times, want 1", len(probe.reqs))
+	}
+	if len(f.log) != 0 {
+		t.Errorf("events during the OS drag = %v, want none", f.types())
+	}
+	if !f.session.Active() {
+		t.Error("a release during the OS drag ended the session")
+	}
+}
+
+func TestDragSessionFinishOutboundFiresDragEnd(t *testing.T) {
+	tests := []struct {
+		name   string
+		effect datatransfer.DropEffect
+	}{
+		{"copy", datatransfer.DropEffectCopy},
+		{"move", datatransfer.DropEffectMove},
+		{"none", datatransfer.DropEffectNone},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, probe := outboundFixture(true)
+			f.startOutbound()
+			f.log = nil
+
+			probe.finish(tc.effect)
+
+			if got := f.types(); !slices.Equal(got, []event.EventType{event.EventDragEnd}) {
+				t.Fatalf("events = %v, want one dragend", got)
+			}
+
+			end := f.entry(t, event.EventDragEnd)
+			if end.id != "source" {
+				t.Errorf("dragend target = %q, want source", end.id)
+			}
+			if end.mode != datatransfer.ModeProtected {
+				t.Errorf("dragend store mode = %v, want protected", end.mode)
+			}
+			if got := end.data.DropEffect(); got != tc.effect {
+				t.Errorf("dragend dropEffect = %q, want %q", got, tc.effect)
+			}
+			if f.store.Mode() != datatransfer.ModeDisabled {
+				t.Errorf("final store mode = %v, want disabled", f.store.Mode())
+			}
+			if got := end.data.GetData("text/plain"); got != "" {
+				t.Errorf("GetData after the drag = %q, want empty", got)
+			}
+			if f.session.Active() {
+				t.Error("session still active after the OS drag finished")
+			}
+			if _, ok := f.session.Ghost(); ok {
+				t.Error("ghost shown after the OS drag finished")
+			}
+		})
+	}
+}
+
+func TestDragSessionFinishOutboundSwallowsTheMissedRelease(t *testing.T) {
+	f, probe := outboundFixture(true)
+	f.startOutbound()
+	probe.finish(datatransfer.DropEffectCopy)
+
+	if !f.release(250, f.target) {
+		t.Error("the release the OS swallowed must not reach the document")
+	}
+	if f.moveAt(geom.Point{X: 10, Y: 10}) {
+		t.Error("a move after the release must not be consumed")
+	}
+	if f.session.Active() {
+		t.Error("session active after the release")
+	}
+}
+
+func TestDragSessionFinishOutboundIsOneShot(t *testing.T) {
+	f, probe := outboundFixture(true)
+	f.startOutbound()
+	first := probe.finish
+	first(datatransfer.DropEffectCopy)
+
+	f.release(250, f.target)
+	f.log = nil
+
+	first(datatransfer.DropEffectMove)
+
+	f.startOutbound()
+	if len(probe.reqs) != 2 {
+		t.Fatalf("Outbound called %d times, want 2", len(probe.reqs))
+	}
+
+	first(datatransfer.DropEffectLink)
+
+	if slices.Contains(f.types(), event.EventDragEnd) {
+		t.Fatalf("a stale finish ended the next drag; events = %v", f.types())
+	}
+	if !f.session.Active() {
+		t.Error("a stale finish cleared the next drag")
+	}
+
+	probe.finish(datatransfer.DropEffectMove)
+
+	if got := f.entry(t, event.EventDragEnd).data.DropEffect(); got != datatransfer.DropEffectMove {
+		t.Errorf("dragend dropEffect = %q, want move", got)
+	}
+}
+
+func TestDragSessionOutboundRejectedStaysInApp(t *testing.T) {
+	f, probe := outboundFixture(false)
+	f.startOutbound()
+
+	if len(probe.reqs) != 1 {
+		t.Fatalf("Outbound called %d times, want 1", len(probe.reqs))
+	}
+	if !f.session.Active() {
+		t.Fatal("a rejected hand-off ended the drag")
+	}
+	if _, ok := f.session.Ghost(); !ok {
+		t.Error("a rejected hand-off hid the ghost")
+	}
+
+	f.hook[event.EventDrop] = func(ev *event.DragEvent) { ev.PreventDefault() }
+	f.log = nil
+	f.moveAt(geom.Point{X: 60, Y: 60})
+	f.release(60, f.target)
+
+	wantTail := []event.EventType{event.EventDrop, event.EventDragEnd}
+	got := f.types()
+	if len(got) < len(wantTail) || !slices.Equal(got[len(got)-2:], wantTail) {
+		t.Fatalf("events = %v, want a drop then dragend at the end", got)
+	}
+	if got := f.entry(t, event.EventDragEnd).data.DropEffect(); got != datatransfer.DropEffectCopy {
+		t.Errorf("dragend dropEffect = %q, want copy", got)
+	}
+}
+
+func TestDragSessionOutboundNeedsData(t *testing.T) {
+	f, probe := outboundFixture(true)
+	f.hook[event.EventDragStart] = nil
+
+	f.startOutbound()
+
+	if len(probe.reqs) != 0 {
+		t.Errorf("Outbound called %d times for a drag without data, want 0", len(probe.reqs))
+	}
+	if _, ok := f.session.Ghost(); !ok {
+		t.Error("a drag without data lost its in-app ghost")
+	}
+}
+
+func TestDragSessionOutboundNeedsHostSupport(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*DragSession)
+	}{
+		{"no outbound", func(s *DragSession) { s.Outbound = nil }},
+		{"no viewport", func(s *DragSession) { s.Viewport = nil }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, probe := outboundFixture(true)
+			tc.setup(f.session)
+
+			f.startOutbound()
+
+			if len(probe.reqs) != 0 {
+				t.Errorf("Outbound called %d times, want 0", len(probe.reqs))
+			}
+			if _, ok := f.session.Ghost(); !ok {
+				t.Error("the drag lost its in-app ghost")
+			}
+		})
+	}
+}
+
+func TestDragSessionOutboundViewportEdges(t *testing.T) {
+	tests := []struct {
+		name string
+		at   geom.Point
+		out  bool
+	}{
+		{"inside", geom.Point{X: 199, Y: 99}, false},
+		{"right edge", geom.Point{X: 200, Y: 50}, true},
+		{"bottom edge", geom.Point{X: 50, Y: 100}, true},
+		{"left of origin", geom.Point{X: -1, Y: 50}, true},
+		{"above origin", geom.Point{X: 50, Y: -1}, true},
+		{"origin", geom.Point{}, false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, probe := outboundFixture(true)
+			f.pressAt(geom.Point{X: 15, Y: 25})
+			f.moveAt(geom.Point{X: 50, Y: 60})
+			f.moveAt(tc.at)
+
+			if got := len(probe.reqs) == 1; got != tc.out {
+				t.Errorf("handed to the OS at %v = %v, want %v", tc.at, got, tc.out)
+			}
+		})
+	}
+}
+
+func TestDragSessionCancelIgnoresOutboundDrag(t *testing.T) {
+	f, probe := outboundFixture(true)
+	f.startOutbound()
+	f.log = nil
+
+	f.session.Cancel()
+
+	if len(f.log) != 0 {
+		t.Errorf("Cancel fired %v during the OS drag, want nothing", f.types())
+	}
+	if !f.session.Active() {
+		t.Error("Cancel ended the OS drag")
+	}
+
+	probe.finish(datatransfer.DropEffectNone)
+
+	if f.session.Active() {
+		t.Error("the OS drag did not end")
+	}
+}
+
 // BenchmarkDragSessionMoveOver measures one mouse move of a running drag:
 // the session fires drag on the source and dragover on the accepting target.
 func BenchmarkDragSessionMoveOver(b *testing.B) {
@@ -1008,5 +1335,27 @@ func BenchmarkDragSessionMoveOver(b *testing.B) {
 	for i := range b.N {
 		f.log = f.log[:0]
 		f.session.Handle(moves[i%len(moves)])
+	}
+}
+
+func TestDragSessionOutboundWhenTheFirstMoveLeavesTheViewport(t *testing.T) {
+	f, probe := outboundFixture(true)
+
+	f.pressAt(geom.Point{X: 15, Y: 25})
+	f.moveAt(geom.Point{X: 250, Y: 60})
+
+	if len(probe.reqs) != 1 {
+		t.Fatalf("Outbound called %d times, want 1", len(probe.reqs))
+	}
+
+	if _, ok := f.session.Ghost(); ok {
+		t.Error("ghost shown while the OS runs the drag")
+	}
+
+	probe.finish(datatransfer.DropEffectCopy)
+
+	got := f.types()
+	if len(got) == 0 || got[len(got)-1] != event.EventDragEnd {
+		t.Errorf("events = %v, want dragend last", got)
 	}
 }

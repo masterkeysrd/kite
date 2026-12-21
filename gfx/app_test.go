@@ -490,6 +490,12 @@ func (w *mockWaylandWindow) SetTitleBarStyle(_ backend.TitleBarStyle, done func(
 func (w *mockWaylandWindow) SetBackdrop(_ theme.Backdrop, done func(bool)) {
 	w.base.enqueue(func() { done(false) })
 }
+func (w *mockWaylandWindow) StartOutboundDrag(
+	_ backend.OutboundDrag,
+	done func(backend.DragEffect),
+) {
+	w.base.enqueue(func() { done(backend.DragEffectNone) })
+}
 
 func (w *mockWaylandWindow) ID() backend.WindowID              { return w.base.ID() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
