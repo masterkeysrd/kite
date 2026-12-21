@@ -45,8 +45,8 @@ type DragEventInit struct {
 	Client geom.Point
 	// Button is the button whose change produced the event.
 	Button mouse.Button
-	// Buttons is the pressed-button mask: primary 1, secondary 2, middle 4.
-	Buttons uint16
+	// Buttons is the pressed-button bitmask (ButtonsPrimary, ButtonsSecondary, ...).
+	Buttons MouseButtons
 	// Mod holds the active modifier keys.
 	Mod key.Mod
 	// RelatedTarget is the opposite endpoint of a boundary transition.

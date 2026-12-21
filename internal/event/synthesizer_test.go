@@ -1040,33 +1040,41 @@ func TestSynthesizerPointerIdentityAndPressure(t *testing.T) {
 		name     string
 		raw      *internal.RawMouse
 		typ      event.EventType
+		button   mouse.Button
 		pressure float32
-		buttons  uint16
+		buttons  event.MouseButtons
 	}{
-		{"idle move", &internal.RawMouse{Action: mouse.ActionMove}, event.EventPointerMove, 0, 0},
+		{
+			"idle move",
+			&internal.RawMouse{Action: mouse.ActionMove},
+			event.EventPointerMove, mouse.ButtonNone, 0, 0,
+		},
 		{
 			"down",
 			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionDown},
-			event.EventPointerDown, 0.5, 1,
+			event.EventPointerDown, mouse.ButtonLeft, 0.5, event.ButtonsPrimary,
 		},
 		{
 			"drag move",
 			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionMove},
-			event.EventPointerMove, 0.5, 1,
+			event.EventPointerMove, mouse.ButtonNone, 0.5, event.ButtonsPrimary,
 		},
 		{
 			"up",
 			&internal.RawMouse{Button: mouse.ButtonLeft, Action: mouse.ActionUp},
-			event.EventPointerUp, 0, 0,
+			event.EventPointerUp, mouse.ButtonLeft, 0, 0,
 		},
 		{
 			"move after up",
 			&internal.RawMouse{Action: mouse.ActionMove},
-			event.EventPointerMove, 0, 0,
+			event.EventPointerMove, mouse.ButtonNone, 0, 0,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pe := findPointer(t, s.Process(tc.raw), tc.typ)
+			if pe.Button != tc.button {
+				t.Errorf("button = %v, want %v", pe.Button, tc.button)
+			}
 			if pe.Pressure != tc.pressure || pe.Buttons != tc.buttons {
 				t.Errorf("pressure/buttons = %v/%d, want %v/%d",
 					pe.Pressure, pe.Buttons, tc.pressure, tc.buttons)

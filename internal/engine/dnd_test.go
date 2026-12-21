@@ -797,7 +797,7 @@ func (f *dndFixture) pressAt(at geom.Point) {
 func (f *dndFixture) moveAt(at geom.Point) bool {
 	move := event.NewMouseEvent(event.EventMouseMove, at, mouse.ButtonLeft, 0)
 	move.Hit.Target = f.target
-	move.Buttons = primaryButtons
+	move.Buttons = event.ButtonsPrimary
 
 	return f.session.Handle(move)
 }

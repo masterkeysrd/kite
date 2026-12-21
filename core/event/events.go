@@ -233,8 +233,8 @@ type MouseEvent struct {
 	Screen geom.Point
 	// Local holds the coordinates local to the Target's render bounds.
 	Local geom.Point
-	// Buttons is the pressed-button mask: primary 1, secondary 2, middle 4.
-	Buttons uint16
+	// Buttons is the pressed-button bitmask (ButtonsPrimary, ButtonsSecondary, ...).
+	Buttons MouseButtons
 	// RelatedTarget is the opposite endpoint of a hover transition.
 	RelatedTarget EventTarget
 	// Hit is the cached hit-test result from when the event was synthesized.

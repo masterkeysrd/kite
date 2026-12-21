@@ -78,8 +78,37 @@ func newDragFixture() *dragFixture {
 
 func (f *dragFixture) mouse(typ event.EventType, hit dom.Node, at dom.Node, offset int) {
 	f.layout.node, f.layout.offset = at, offset
-	ev := event.NewMouseEvent(typ, geom.Point{}, mouse.ButtonLeft, 0)
+	button := mouse.ButtonLeft
+	if typ == event.EventMouseMove {
+		button = mouse.ButtonNone
+	}
+	ev := event.NewMouseEvent(typ, geom.Point{}, button, 0)
+	if typ != event.EventMouseUp {
+		ev.Buttons = event.ButtonsPrimary
+	}
 	f.drag.Handle(f.doc, f.layout, hit, ev)
+}
+
+func TestSelectionDragExtendsOnButtonNoneMoveWhilePrimaryHeld(t *testing.T) {
+	f := newDragFixture()
+	f.mouse(event.EventMouseDown, f.plainText, f.plainText, 0)
+
+	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{}, mouse.ButtonNone, 0)
+	move.Buttons = event.ButtonsPrimary
+	f.layout.node, f.layout.offset = f.plainText, 5
+	f.drag.Handle(f.doc, f.layout, f.plainText, move)
+
+	if got := f.doc.Selection().String(); got != "plain" {
+		t.Fatalf("selection after ButtonNone drag move = %q, want %q", got, "plain")
+	}
+
+	hover := event.NewMouseEvent(event.EventMouseMove, geom.Point{}, mouse.ButtonNone, 0)
+	f.layout.node, f.layout.offset = f.plainText, 10
+	f.drag.Handle(f.doc, f.layout, f.plainText, hover)
+
+	if got := f.doc.Selection().String(); got != "plain" {
+		t.Fatalf("selection after button release = %q, want %q", got, "plain")
+	}
 }
 
 func TestSelectionDragUserSelectNoneBlocksPress(t *testing.T) {

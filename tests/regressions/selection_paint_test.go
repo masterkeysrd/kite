@@ -638,7 +638,7 @@ func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	env.Mount(element.Box(element.Text("Hello World")))
 	env.Flush()
 
-	// Simulate mousedown followed by an unpressed mousemove (missed mouseup off-canvas).
+	// ActionMove with ButtonNone while primary button is held extends selection.
 	env.MouseDown(0, 0, mouse.ButtonLeft)
 	env.Flush()
 
@@ -650,7 +650,21 @@ func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	})
 	env.Flush()
 
-	if got := env.Document().Selection().String(); got != "" {
-		t.Fatalf("selection after unpressed mousemove = %q, want empty", got)
+	if got := env.Document().Selection().String(); got != "Hello " {
+		t.Fatalf("selection after ButtonNone drag move = %q, want %q", got, "Hello ")
+	}
+
+	// Window blur (missed mouseup off-canvas) clears held buttons so later moves stop dragging.
+	env.ProcessRawEvent(&backend.RawFocusEvent{Focused: false})
+	env.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      11,
+		Y:      0,
+		Button: mouse.ButtonNone,
+		Action: mouse.ActionMove,
+	})
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "Hello " {
+		t.Fatalf("selection kept extending after blur: got %q, want %q", got, "Hello ")
 	}
 }

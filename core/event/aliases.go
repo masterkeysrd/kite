@@ -47,6 +47,22 @@ const (
 	ButtonRight MouseButton = mouse.ButtonRight
 )
 
+// MouseButtons is the pressed-button bitmask defined by [mouse.Buttons].
+type MouseButtons = mouse.Buttons
+
+const (
+	// ButtonsPrimary is the primary button bit from [mouse.ButtonsPrimary].
+	ButtonsPrimary MouseButtons = mouse.ButtonsPrimary
+	// ButtonsSecondary is the secondary button bit from [mouse.ButtonsSecondary].
+	ButtonsSecondary MouseButtons = mouse.ButtonsSecondary
+	// ButtonsAuxiliary is the auxiliary button bit from [mouse.ButtonsAuxiliary].
+	ButtonsAuxiliary MouseButtons = mouse.ButtonsAuxiliary
+	// ButtonsBack is the back button bit from [mouse.ButtonsBack].
+	ButtonsBack MouseButtons = mouse.ButtonsBack
+	// ButtonsForward is the forward button bit from [mouse.ButtonsForward].
+	ButtonsForward MouseButtons = mouse.ButtonsForward
+)
+
 // Modifiers is the keyboard modifier mask defined by core/key.
 type Modifiers = key.Mod
 

@@ -126,7 +126,9 @@ func checkStaleOffsets(t *testing.T, doc dom.Document) {
 	layout := &staleLayout{node: text, offset: 63}
 	var drag engine.SelectionDrag
 	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{}, mouse.ButtonLeft, 0)
-	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{}, mouse.ButtonLeft, 0)
+	down.Buttons = 1
+	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{}, mouse.ButtonNone, 0)
+	move.Buttons = 1
 	drag.Handle(doc, layout, layout.node, down)
 	text.SetData(strings.Repeat("b", 33))
 	layout.offset = 40

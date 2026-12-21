@@ -702,9 +702,9 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	env.MouseDown(origin.X+1, origin.Y, mouse.ButtonLeft)
 	env.Flush()
 
-	// Unpressed mousemove (missed off-canvas mouseup) must stop drag selection.
+	// A ButtonNone ActionMove while primary button is held still extends selection.
 	env.App.ProcessRawEvent(&backend.RawMouseEvent{
-		X:      origin.X + 6,
+		X:      origin.X + 4,
 		Y:      origin.Y,
 		Button: mouse.ButtonNone,
 		Action: mouse.ActionMove,
@@ -712,7 +712,25 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 	env.Flush()
 
 	start, end := inp.SelectionRange()
-	if start != end {
-		t.Fatalf("expected collapsed selection after unpressed mousemove, got (%d, %d)", start, end)
+	if start == end {
+		t.Fatalf("expected drag selection on ButtonNone move while held, got (%d, %d)", start, end)
+	}
+
+	// Window blur (missed off-canvas mouseup) clears held buttons and stops drag.
+	env.App.ProcessRawEvent(&backend.RawFocusEvent{Focused: false})
+	env.App.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      origin.X + 8,
+		Y:      origin.Y,
+		Button: mouse.ButtonNone,
+		Action: mouse.ActionMove,
+	})
+	env.Flush()
+
+	afterStart, afterEnd := inp.SelectionRange()
+	if afterStart != start || afterEnd != end {
+		t.Fatalf(
+			"selection kept extending after blur: got (%d, %d), want (%d, %d)",
+			afterStart, afterEnd, start, end,
+		)
 	}
 }

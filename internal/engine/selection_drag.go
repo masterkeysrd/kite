@@ -61,7 +61,7 @@ func (d *SelectionDrag) Handle(
 
 			return
 		}
-		if ev.Button != event.ButtonLeft {
+		if !ev.Buttons.Has(event.ButtonsPrimary) {
 			d.finish(doc.Selection())
 
 			return

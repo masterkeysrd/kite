@@ -99,7 +99,7 @@ type Synthesizer struct {
 	interval       time.Duration
 	menuAction     mouse.Action
 	pressTime      time.Time
-	buttons        uint16
+	buttons        mouse.Buttons
 	pressButton    mouse.Button
 	pressCount     int
 	pending        bool
@@ -401,13 +401,13 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 
 	switch raw.Action {
 	case mouse.ActionDown:
-		if s.buttons&buttonMask(raw.Button) != 0 {
+		if s.buttons.Has(raw.Button.Mask()) && raw.Button != mouse.ButtonNone {
 			s.releaseCapture(pos, raw.Mod)
 		}
 		s.suppressCompat = false
-		s.buttons |= buttonMask(raw.Button)
+		s.buttons |= raw.Button.Mask()
 	case mouse.ActionUp:
-		s.buttons &^= buttonMask(raw.Button)
+		s.buttons &^= raw.Button.Mask()
 	}
 
 	if raw.Action != mouse.ActionWheel {
@@ -420,19 +420,6 @@ func (s *Synthesizer) processMouse(raw *RawMouse) []Result {
 	s.prepareHover(hitTarget, pos, raw.Mod)
 
 	return s.mouseActions(raw, pos, hitTarget)
-}
-
-func buttonMask(button mouse.Button) uint16 {
-	switch button {
-	case mouse.ButtonLeft:
-		return 1
-	case mouse.ButtonRight:
-		return 2
-	case mouse.ButtonMiddle:
-		return 4
-	}
-
-	return 0
 }
 
 func (s *Synthesizer) prepareHover(hitTarget event.EventTarget, pos geom.Point, mod key.Mod) {
@@ -517,42 +504,42 @@ func (s *Synthesizer) mouseActions(
 		return s.outBuf
 	}
 
-	emit := func(kind event.EventType, count int) {
-		me := event.NewMouseEvent(kind, pos, raw.Button, raw.Mod)
+	emit := func(kind event.EventType, button mouse.Button, count int) {
+		me := event.NewMouseEvent(kind, pos, button, raw.Mod)
 		me.Buttons = s.buttons
 		me.Hit.Target = hitTarget
 		me.ClickCount = count
 		s.emit(me, hitTarget)
 	}
-	emitPointer := func(kind event.EventType) {
-		pe := s.newPointerEvent(kind, pos, raw.Button, raw.Mod)
+	emitPointer := func(kind event.EventType, button mouse.Button) {
+		pe := s.newPointerEvent(kind, pos, button, raw.Mod)
 		pe.Hit.Target = hitTarget
 		s.emit(pe, hitTarget)
 	}
 	switch raw.Action {
 	case mouse.ActionMove:
-		emitPointer(event.EventPointerMove)
-		emit(event.EventMouseMove, 0)
+		emitPointer(event.EventPointerMove, mouse.ButtonNone)
+		emit(event.EventMouseMove, mouse.ButtonNone, 0)
 		if s.pending && s.beyondTolerance(s.pendingDownPos, pos) {
 			s.pending, s.pendingDown = false, nil
 		}
 	case mouse.ActionDown:
 		s.recordPress(raw.Button, pos)
 		s.pending, s.pendingDown = true, hitTarget
-		emitPointer(event.EventPointerDown)
-		emit(event.EventMouseDown, s.pressCount)
+		emitPointer(event.EventPointerDown, raw.Button)
+		emit(event.EventMouseDown, raw.Button, s.pressCount)
 		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionDown {
-			emit(event.EventContextMenu, 0)
+			emit(event.EventContextMenu, raw.Button, 0)
 		}
 	case mouse.ActionUp:
 		count := 0
 		if raw.Button == s.pressButton {
 			count = s.pressCount
 		}
-		emitPointer(event.EventPointerUp)
-		emit(event.EventMouseUp, count)
+		emitPointer(event.EventPointerUp, raw.Button)
+		emit(event.EventMouseUp, raw.Button, count)
 		if raw.Button == mouse.ButtonRight && s.menuAction == mouse.ActionUp {
-			emit(event.EventContextMenu, 0)
+			emit(event.EventContextMenu, raw.Button, 0)
 		}
 		if s.buttons == 0 {
 			s.releaseCapture(pos, raw.Mod)
@@ -561,12 +548,12 @@ func (s *Synthesizer) mouseActions(
 			!s.beyondTolerance(s.pendingDownPos, pos)
 		s.pending, s.pendingDown = false, nil
 		if click && raw.Button == mouse.ButtonLeft {
-			emit(event.EventClick, count)
+			emit(event.EventClick, raw.Button, count)
 			if count == 2 {
-				emit(event.EventDblClick, count)
+				emit(event.EventDblClick, raw.Button, count)
 			}
 		} else if click && raw.Button != mouse.ButtonNone {
-			emit(event.EventAuxClick, count)
+			emit(event.EventAuxClick, raw.Button, count)
 		}
 	}
 

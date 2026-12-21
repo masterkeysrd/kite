@@ -361,7 +361,7 @@ func (b *Controller) handlePointerMove(ev event.Event) {
 	if !ok {
 		return
 	}
-	if me.Button != event.ButtonLeft {
+	if !me.Buttons.Has(event.ButtonsPrimary) {
 		b.endDrag()
 
 		return

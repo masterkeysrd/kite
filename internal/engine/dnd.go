@@ -32,9 +32,6 @@ const (
 	dragOutbound
 )
 
-// primaryButtons is the pressed-button mask of the primary button.
-const primaryButtons uint16 = 1
-
 // ghostOpacity is the opacity of the floating drag preview.
 const ghostOpacity float32 = 0.65
 
@@ -111,7 +108,7 @@ type DragSession struct {
 	screen           geom.Point
 	client           geom.Point
 	mods             key.Mod
-	buttons          uint16
+	buttons          event.MouseButtons
 	dropAllowed      bool
 	hasFiles         bool
 	placeholderFiles bool
@@ -318,7 +315,7 @@ func (s *DragSession) handlePending(ev *event.MouseEvent) bool {
 	case event.EventMouseUp:
 		s.clear()
 	case event.EventMouseMove:
-		if ev.Buttons&primaryButtons == 0 {
+		if !ev.Buttons.Has(event.ButtonsPrimary) {
 			s.clear()
 
 			return false
@@ -623,7 +620,7 @@ func (s *DragSession) leaveCurrent() {
 // moveExternal updates an external drag for a pointer at pos.
 func (s *DragSession) moveExternal(pos geom.Point) {
 	s.screen, s.client = pos, pos
-	s.buttons = primaryButtons
+	s.buttons = event.ButtonsPrimary
 
 	var hit dom.Node
 	if s.Hit != nil {
@@ -673,7 +670,7 @@ func (s *DragSession) track(ev *event.MouseEvent) {
 	s.screen = ev.Screen
 	s.client = ev.Client
 	s.mods = ev.Mods
-	s.buttons = primaryButtons
+	s.buttons = event.ButtonsPrimary
 }
 
 // pastThreshold reports whether at is at least Threshold from the press on
