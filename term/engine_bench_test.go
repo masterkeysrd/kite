@@ -122,20 +122,19 @@ func TestWrappedDashboardTitleRepositionsCachedRow(t *testing.T) {
 	}
 	titles := mountDashboardRows(e, d)
 	e.Frame()
-	sibling := titles[1].Parent().Parent()
+	sibling := titles[1].ParentElement().ParentElement()
 	ro := e.RenderObject(sibling)
 	if ro == nil || ro.Fragment() == nil {
 		t.Fatal("missing second row fragment")
 	}
 	fragment := ro.Fragment()
-	layout := dom.LayoutOf(e.Document())
-	before, ok := layout.BoundingClientRect(sibling)
+	before, ok := sibling.GetBoundingClientRect()
 	if !ok {
 		t.Fatal("missing initial row bounds")
 	}
 	titles[0].SetData("A longer title that wraps across the title column and moves the following row down")
 	e.Frame()
-	after, ok := layout.BoundingClientRect(sibling)
+	after, ok := sibling.GetBoundingClientRect()
 	if !ok || after.Origin.Y <= before.Origin.Y || after.Size != before.Size {
 		t.Fatalf("expected unchanged row to move down: %+v -> %+v", before, after)
 	}
@@ -144,7 +143,7 @@ func TestWrappedDashboardTitleRepositionsCachedRow(t *testing.T) {
 	}
 	titles[1].SetData(titles[0].Data())
 	e.Frame()
-	resized, ok := layout.BoundingClientRect(sibling)
+	resized, ok := sibling.GetBoundingClientRect()
 	if !ok || resized.Size.Height <= after.Size.Height || ro.Fragment() == fragment {
 		t.Fatalf("resized row kept stale layout: %+v -> %+v", after, resized)
 	}

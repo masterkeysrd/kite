@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -45,9 +46,15 @@ func ExpectCursor(tb testing.TB, control Caret, x, y float32) {
 	}
 }
 
-func (a *ElementAssertion) layout() dom.Layout {
+func (a *ElementAssertion) layout() internaldom.Geometry {
 	a.t.Helper()
-	layout := dom.LayoutOf(a.node)
+
+	var layout internaldom.Geometry
+	if doc := a.node.OwnerDocument(); doc != nil {
+		layout = internaldom.GeometryFor(doc)
+	} else if doc, ok := a.node.(dom.Document); ok {
+		layout = internaldom.GeometryFor(doc)
+	}
 	if layout == nil {
 		a.t.Fatal("node has no host layout")
 	}
@@ -60,10 +67,11 @@ func (a *ElementAssertion) layout() dom.Layout {
 // that elements respect their configured height and do not overflow.
 func (a *ElementAssertion) ToHaveFragmentHeight(expected int, msgs ...any) *ElementAssertion {
 	a.t.Helper()
-	size, ok := a.layout().Size(a.node)
+	bounds, ok := a.layout().BoundingClientRect(a.node)
 	if !ok {
 		a.t.Fatalf("layout fragment is nil for node")
 	}
+	size := bounds.Size
 
 	if int(size.Height) != expected {
 		suffix := ""
@@ -162,12 +170,12 @@ func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 		for row := range section.ChildNodes() {
 			index := 0
 			for cell := range row.ChildNodes() {
-				size, ok := layout.Size(cell)
+				bounds, ok := layout.BoundingClientRect(cell)
 				if !ok {
 					continue
 				}
 				if index == col {
-					widths = append(widths, int(size.Width))
+					widths = append(widths, int(bounds.Size.Width))
 					break
 				}
 				index++

@@ -174,14 +174,31 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 
 func mediaContext(n dom.Node, opts StyleSpecOptions) style.MediaContext {
 	var ctx style.MediaContext
-	if layout := dom.LayoutOf(n); layout != nil {
-		ctx.Viewport = layout.ViewportSize()
+	if host := hostOf(n); host != nil {
+		ctx.Viewport = host.ViewportSize()
 	}
 	if opts.ColorScheme != nil {
 		ctx.ColorScheme = opts.ColorScheme()
 	}
 
 	return ctx
+}
+
+// hostOf returns the host presenting n's document, or nil when n has none.
+func hostOf(n dom.Node) dom.Host {
+	if n == nil {
+		return nil
+	}
+
+	doc, ok := n.(dom.Document)
+	if !ok {
+		doc = n.OwnerDocument()
+	}
+	if doc == nil {
+		return nil
+	}
+
+	return doc.Host()
 }
 
 // ResolvePseudoState computes the complete active PseudoState bitmask for n,

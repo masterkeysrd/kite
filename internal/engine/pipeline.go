@@ -2,6 +2,7 @@ package engine
 
 import (
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -41,6 +42,20 @@ type Port[S any, C comparable, Surf comparable] struct {
 	CanPruneSubtree  func(render.Object) bool
 	ScrollOffset     func(render.Object, dom.Element, *layout.Fragment) (x, y, maxX, maxY float32)
 	ScrollbarHitTest func(ScrollbarQuery) (ScrollbarHit, bool)
+
+	// DevicePixelRatio reports device pixels per logical unit. Nil means 1.
+	DevicePixelRatio func() float32
+	// InvokeCallback runs an observer callback in the host's task and
+	// microtask scope. Nil runs it directly.
+	InvokeCallback func(fn func())
+	// RequestFrame wakes an idle host when a resize target is added.
+	RequestFrame func()
+	// OnResizeLoopError receives the diagnostic when the resize loop leaves
+	// notifications for the next frame.
+	OnResizeLoopError func(msg string)
+	// Now reports the host clock that stamps intersection entries. Nil
+	// means time.Now.
+	Now func() time.Time
 }
 
 // Pipeline owns the render tree and runs the five stages for one document.
@@ -56,7 +71,15 @@ type Pipeline[S any, C comparable, Surf comparable] struct {
 	active   bool
 	deferred bool
 	treeState
-	styleStack []render.Object
+	styleStack      []render.Object
+	resizeObservers []*resizeObserver[S, C, Surf]
+	resizeScratch   []*resizeObserver[S, C, Surf]
+	resizeSerial    uint64
+
+	start                 time.Time
+	intersectionObservers []*intersectionObserver[S, C, Surf]
+	intersectionScratch   []*intersectionObserver[S, C, Surf]
+	intersectionSerial    uint64
 }
 
 var _ FrameRunner = (*Pipeline[struct{}, struct{}, any])(nil)
@@ -71,9 +94,12 @@ func NewPipeline[S any, C comparable, Surf comparable](
 	if port.QuantumScale <= 0 {
 		port.QuantumScale = 1
 	}
+	if port.Now == nil {
+		port.Now = time.Now
+	}
 	p := &Pipeline[S, C, Surf]{Document: doc, View: tree, Focus: manager, Port: port}
+	p.start = port.Now()
 	p.layout.pipeline = p
-	p.layout.public = publicLayout[S, C, Surf]{dl: &p.layout}
 	if p.Context != nil {
 		p.Context.Styles = &p.layout
 	}
@@ -92,11 +118,11 @@ func (p *Pipeline[S, C, Surf]) LayoutVersion() uint64 { return p.version }
 
 // Render updates the tree, records a frame when possible and returns the commit error.
 func (p *Pipeline[S, C, Surf]) Render(t *trace.Tracer) error {
-	p.active = true
-	t.Record("Phase:Sync", p.Sync)
-	t.Record("Phase:Style", p.Style)
-	t.Record("Phase:Layout", func() { p.Layout(t) })
-	p.active = false
+	p.layoutFrame(t)
+	if p.hasResizeObservers() {
+		p.deliverResizeObservations(t)
+	}
+	p.deliverIntersectionObservations(t)
 	t.Record("Phase:Paint", p.Paint)
 	if p.deferred {
 		return nil

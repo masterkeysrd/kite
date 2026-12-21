@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/dom/domtest"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/term"
@@ -25,8 +24,8 @@ func TestScrolledPaddingHit(t *testing.T) {
 	box := element.Box(child).Style(field)
 	env.Mount(box)
 	env.Flush()
-	layout := dom.LayoutOf(env.Document())
-	if x, y := layout.MaxScroll(box); x != 4 || y != 4 {
+	x, y := box.ScrollWidth()-box.ClientWidth(), box.ScrollHeight()-box.ClientHeight()
+	if x != 4 || y != 4 {
 		t.Errorf("maximum scroll = (%g,%g), want (4,4)", x, y)
 	}
 	clicked := false

@@ -50,12 +50,14 @@ func (t *TextNode) SetData(data string) {
 	if t.data == data {
 		return
 	}
+	old := t.data
 	t.data = data
 	if d, ok := t.ownerDocument.(*Document); ok && d != nil {
 		d.ranges.clampText(t.self, data)
 		d.InvalidateTextNodeCache()
 	}
 	t.MarkNeedsSync()
+	t.recordData(old)
 }
 
 // SplitText moves the suffix at a rune offset into a new following sibling.

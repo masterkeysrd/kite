@@ -20,20 +20,54 @@ type StandaloneHost struct {
 	internaldom.Target
 	internaldom.Realm
 	*focus.Manager
-	now          time.Time
-	timeouts     internaldom.Timeouts
-	doc          dom.Document
-	owner        internaldom.Loop
-	scratch      internaldom.DispatchScratch
-	Scope        internaldom.CallbackScope
-	Geometry     dom.Layout
+	now      time.Time
+	timeouts internaldom.Timeouts
+	doc      dom.Document
+	owner    internaldom.Loop
+	scratch  internaldom.DispatchScratch
+	Scope    internaldom.CallbackScope
+	// LayoutSource backs Geometry and ViewportSize.
+	LayoutSource internaldom.Geometry
 	TextGeometry internaldom.CaretLayout
 	Selectable   func(dom.Node) bool
 	Changes      internaldom.Changes
 	Capture      internaldom.PointerCapture
 	Public       dom.Host
 	Unavailable  bool
+	// ResizeObservers backs NewResizeObserver. Without it the observers are inert.
+	ResizeObservers func(dom.ResizeObserverCallback) dom.ResizeObserver
+	// IntersectionObservers backs NewIntersectionObserver. Without it the
+	// observers are inert.
+	IntersectionObservers func(
+		dom.IntersectionObserverCallback,
+		dom.IntersectionObserverInit,
+	) (dom.IntersectionObserver, error)
 }
+
+// inertIntersectionObserver observes nothing; it stands in when a fixture has
+// no pipeline.
+type inertIntersectionObserver struct{}
+
+var _ dom.IntersectionObserver = inertIntersectionObserver{}
+
+func (inertIntersectionObserver) Root() dom.Node         { return nil }
+func (inertIntersectionObserver) RootMargin() geom.Edges { return geom.Edges{} }
+func (inertIntersectionObserver) Thresholds() []float32  { return []float32{0} }
+func (inertIntersectionObserver) Observe(dom.Element)    {}
+func (inertIntersectionObserver) Unobserve(dom.Element)  {}
+func (inertIntersectionObserver) Disconnect()            {}
+func (inertIntersectionObserver) TakeRecords() []dom.IntersectionObserverEntry {
+	return nil
+}
+
+// inertResizeObserver observes nothing; it stands in when a fixture has no pipeline.
+type inertResizeObserver struct{}
+
+var _ dom.ResizeObserver = inertResizeObserver{}
+
+func (inertResizeObserver) Observe(dom.Element, dom.ResizeObserverOptions) {}
+func (inertResizeObserver) Unobserve(dom.Element)                          {}
+func (inertResizeObserver) Disconnect()                                    {}
 
 var _ dom.Host = (*StandaloneHost)(nil)
 var _ internaldom.Runtime = (*StandaloneHost)(nil)
@@ -90,9 +124,53 @@ func (h *StandaloneHost) Loop() internaldom.Loop {
 	return h.owner
 }
 
+// NewResizeObserver delegates to ResizeObservers, or returns an inert observer.
+func (h *StandaloneHost) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
+	if h.ResizeObservers == nil {
+		return inertResizeObserver{}
+	}
+
+	return h.ResizeObservers(cb)
+}
+
+// NewIntersectionObserver delegates to IntersectionObservers, or returns an
+// inert observer.
+func (h *StandaloneHost) NewIntersectionObserver(
+	cb dom.IntersectionObserverCallback,
+	options dom.IntersectionObserverInit,
+) (dom.IntersectionObserver, error) {
+	if h.IntersectionObservers == nil {
+		return inertIntersectionObserver{}, nil
+	}
+
+	return h.IntersectionObservers(cb, options)
+}
+
+// NewMutationObserver creates an observer of the fixture's document.
+func (h *StandaloneHost) NewMutationObserver(cb dom.MutationCallback) dom.MutationObserver {
+	return internaldom.NewMutationObserver(h.doc, cb)
+}
+
 func (h *StandaloneHost) Document() dom.Document               { return h.doc }
-func (h *StandaloneHost) Layout() dom.Layout                   { return h.Geometry }
 func (h *StandaloneHost) CaretLayout() internaldom.CaretLayout { return h.TextGeometry }
+
+// Geometry returns LayoutSource as CSSOM View geometry, or nil without one.
+func (h *StandaloneHost) Geometry() internaldom.Geometry {
+	if h.LayoutSource == nil {
+		return nil
+	}
+
+	return h.LayoutSource
+}
+
+// ViewportSize returns the LayoutSource viewport, or the zero size.
+func (h *StandaloneHost) ViewportSize() geom.Size {
+	if h.LayoutSource == nil {
+		return geom.Size{}
+	}
+
+	return h.LayoutSource.ViewportSize()
+}
 
 func (h *StandaloneHost) IsUserSelectable(n dom.Node) bool {
 	return h.Selectable == nil || h.Selectable(n)

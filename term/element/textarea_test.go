@@ -3,8 +3,6 @@ package element_test
 // Unit tests for TSK-025: TextAreaElement on UA Shadow Subtree.
 
 import (
-	"github.com/masterkeysrd/kite/core/dom"
-
 	"fmt"
 	"strings"
 	"testing"
@@ -576,7 +574,6 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 	b := headless.New(40, 10)
 	eng := term.New(b)
 	txa := element.NewTextArea(eng.Document(), "Short text")
-	doc := eng.Document()
 
 	// Make textarea wider than the text: width 20 cells, text is 10 chars.
 	txa.Style(style.S().
@@ -588,8 +585,8 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := dom.LayoutOf(doc)
-	maxSX, maxSY := v.MaxScroll(txa)
+	maxSX := txa.ScrollWidth() - txa.ClientWidth()
+	maxSY := txa.ScrollHeight() - txa.ClientHeight()
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 since text fits, got %v", maxSX)
@@ -605,7 +602,6 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 	// Text with 7 lines (height is 5 cells) - so it will have a vertical scrollbar.
 	// The longest line is "LongestLine" (11 characters).
 	txa := element.NewTextArea(eng.Document(), "line1\nline2\nline3\nLongestLine\nline5\nline6\nline7")
-	doc := eng.Document()
 
 	// Make textarea wider than the longest line: width 20 cells, text is 11 chars.
 	// Height 5 cells.
@@ -618,8 +614,8 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 	eng.Frame()
 
 	// Get computed max scroll.
-	v := dom.LayoutOf(doc)
-	maxSX, maxSY := v.MaxScroll(txa)
+	maxSX := txa.ScrollWidth() - txa.ClientWidth()
+	maxSY := txa.ScrollHeight() - txa.ClientHeight()
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 since text fits horizontally, got %v", maxSX)
@@ -637,7 +633,6 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	text := "This line is extremely long and will definitely wrap to the next line"
 
 	txa := element.NewTextArea(eng.Document(), text)
-	doc := eng.Document()
 
 	txa.Style(style.S().
 		Width(style.Cells(50)).
@@ -647,8 +642,7 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	eng.Mount(txa)
 	eng.Frame()
 
-	v := dom.LayoutOf(doc)
-	maxSX, _ := v.MaxScroll(txa)
+	maxSX := txa.ScrollWidth() - txa.ClientWidth()
 
 	if maxSX != 0 {
 		t.Errorf("expected max horizontal scroll to be 0 for wrapped line, got %v", maxSX)

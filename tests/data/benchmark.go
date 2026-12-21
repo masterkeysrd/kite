@@ -28,14 +28,14 @@ func RunTitleEditScaling(b *testing.B, mount func(*testing.B, Dashboard) ([]dom.
 				if original == edit.text || (!edit.wrap && len(original) != len(edit.text)) {
 					b.Fatalf("invalid edit: %q -> %q", original, edit.text)
 				}
-				layout := dom.LayoutOf(title)
-				before, ok := layout.BoundingClientRect(title.Parent())
+				container := title.ParentElement()
+				before, ok := container.GetBoundingClientRect()
 				if !ok || before.Size.Width <= 0 || before.Size.Height <= 0 {
 					b.Fatalf("invalid title bounds: %+v", before)
 				}
 				title.SetData(edit.text)
 				frame()
-				after, ok := layout.BoundingClientRect(title.Parent())
+				after, ok := container.GetBoundingClientRect()
 				if !ok || before.Size.Width != after.Size.Width || (edit.wrap && after.Size.Height <= before.Size.Height) || (!edit.wrap && after.Size.Height != before.Size.Height) {
 					b.Fatalf("unexpected title sizes: %+v -> %+v", before.Size, after.Size)
 				}

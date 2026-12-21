@@ -946,6 +946,8 @@ type unexpectedListener struct{ t *testing.T }
 
 func (unexpectedListener) AssertInTask() {}
 
+func (unexpectedListener) Invoke(fn func()) { fn() }
+
 func (s unexpectedListener) InvokeListener(fn event.Listener, ev event.Event) {
 	s.t.Errorf("nil registration invoked a listener for %s", ev.Type())
 	fn(ev)

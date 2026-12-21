@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -112,6 +113,25 @@ func (s *surface) TimeoutSignal(d time.Duration) dom.AbortSignal {
 // AnySignal follows the first input that aborts on the surface loop.
 func (s *surface) AnySignal(signals ...dom.AbortSignal) dom.AbortSignal {
 	return s.host.AnySignal(signals...)
+}
+
+// NewResizeObserver creates an observer of element sizes in this surface.
+func (s *surface) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
+	return s.host.NewResizeObserver(cb)
+}
+
+// NewIntersectionObserver creates an observer of element visibility in this
+// surface.
+func (s *surface) NewIntersectionObserver(
+	cb dom.IntersectionObserverCallback,
+	options dom.IntersectionObserverInit,
+) (dom.IntersectionObserver, error) {
+	return s.host.NewIntersectionObserver(cb, options)
+}
+
+// NewMutationObserver creates an observer of this surface's document.
+func (s *surface) NewMutationObserver(cb dom.MutationCallback) dom.MutationObserver {
+	return s.host.NewMutationObserver(cb)
 }
 
 func (s *surface) checkRegistration() {
@@ -240,13 +260,14 @@ func (s *surface) ownerWindow() Window {
 	return s.panel
 }
 
-// Layout returns geometry queries on the host loop, or nil after destruction.
-func (s *surface) Layout() dom.Layout {
+// ViewportSize returns the viewport on the host loop, or the zero size after
+// destruction.
+func (s *surface) ViewportSize() geom.Size {
 	if s.destroyed.Load() {
-		return nil
+		return geom.Size{}
 	}
 
-	return s.host.Layout()
+	return s.host.ViewportSize()
 }
 
 // GetComputedStyle returns a copy of n's resolved style, or false if absent.

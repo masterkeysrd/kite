@@ -134,16 +134,20 @@ func (e *Element) Class() string {
 // SetClass sets the element's classification.
 func (e *Element) SetClass(class string) {
 	e.assertMutable()
+	watch := e.watchAttribute("class")
 	e.trackAttribute("class", class != "")
 	e.class = class
+	watch.commit()
 }
 
 // SetID indexes connected public elements by their created identity. Kitex
 // applies IDs after attachment, so lookup must agree with a DOM walk.
 func (e *Element) SetID(id string) {
 	e.assertMutable()
+	watch := e.watchAttribute("id")
 	e.trackAttribute("id", id != "")
 	e.setID(id)
+	watch.commit()
 }
 
 func (e *Element) setID(id string) {
@@ -198,6 +202,8 @@ func (e *Element) SetAttribute(name, value string) {
 	if old, present := e.Attribute(name); present && old == value {
 		return
 	}
+
+	watch := e.watchAttribute(name)
 	e.trackAttribute(name, true)
 	switch name {
 	case "id":
@@ -211,6 +217,7 @@ func (e *Element) SetAttribute(name, value string) {
 		e.attributes[name] = value
 	}
 	e.MarkNeedsSync()
+	watch.commit()
 }
 
 // RemoveAttribute clears the named attribute if present.
@@ -219,6 +226,8 @@ func (e *Element) RemoveAttribute(name string) {
 	if !e.HasAttribute(name) {
 		return
 	}
+
+	watch := e.watchAttribute(name)
 	e.trackAttribute(name, false)
 	switch name {
 	case "id":
@@ -229,6 +238,7 @@ func (e *Element) RemoveAttribute(name string) {
 		delete(e.attributes, name)
 	}
 	e.MarkNeedsSync()
+	watch.commit()
 }
 
 // HasAttribute reports whether name is present.
@@ -402,8 +412,8 @@ func (e *Element) scrollTo(x, y float32) {
 		e.scroll = &ScrollState{}
 	}
 
-	if layout := dom.LayoutOf(e); layout != nil {
-		maxSX, maxSY := layout.MaxScroll(e.self)
+	if geometry := e.geometry(); geometry != nil {
+		maxSX, maxSY := geometry.MaxScroll(e.self)
 		owner, hasCaret := e.self.(dom.CaretOwner)
 		isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
 		if !isCursorProvider {
@@ -432,12 +442,97 @@ func (e *Element) ScrollBy(dx, dy float32) {
 	e.ScrollTo(x+dx, y+dy)
 }
 
+// geometry returns the owner document's CSSOM View provider, or nil unhosted.
+func (e *Element) geometry() Geometry {
+	if r := runtimeFor(e.ownerDocument); r != nil {
+		return r.Geometry()
+	}
+
+	return nil
+}
+
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {
 	e.assertInTask()
-	if layout := dom.LayoutOf(e); layout != nil {
-		return layout.BoundingClientRect(e.self)
+
+	if g := e.geometry(); g != nil {
+		return g.BoundingClientRect(e.self)
 	}
+
 	return geom.Rect{}, false
+}
+
+func (e *Element) GetClientRects() []geom.Rect {
+	e.assertInTask()
+
+	if g := e.geometry(); g != nil {
+		return g.ClientRects(e.self)
+	}
+
+	return nil
+}
+
+func (e *Element) ClientTop() float32 {
+	top, _, _, _ := e.clientBox()
+
+	return top
+}
+
+func (e *Element) ClientLeft() float32 {
+	_, left, _, _ := e.clientBox()
+
+	return left
+}
+
+func (e *Element) ClientWidth() float32 {
+	_, _, width, _ := e.clientBox()
+
+	return width
+}
+
+func (e *Element) ClientHeight() float32 {
+	_, _, _, height := e.clientBox()
+
+	return height
+}
+
+func (e *Element) clientBox() (top, left, width, height float32) {
+	e.assertInTask()
+
+	if g := e.geometry(); g != nil {
+		return g.ClientBox(e.self.(dom.Element))
+	}
+
+	return 0, 0, 0, 0
+}
+
+func (e *Element) ScrollWidth() float32 {
+	width, _ := e.scrollSize()
+
+	return width
+}
+
+func (e *Element) ScrollHeight() float32 {
+	_, height := e.scrollSize()
+
+	return height
+}
+
+func (e *Element) scrollSize() (width, height float32) {
+	e.assertInTask()
+
+	if g := e.geometry(); g != nil {
+		return g.ScrollSize(e.self.(dom.Element))
+	}
+
+	return 0, 0
+}
+
+func (e *Element) ScrollIntoView(opts dom.ScrollIntoViewOptions) {
+	e.assertMutable()
+
+	if g := e.geometry(); g != nil {
+		g.ScrollIntoView(e.self.(dom.Element), opts)
+	}
 }
 
 // setOuterRecursive records the visible control without changing node identity.
@@ -479,8 +574,10 @@ func (e *Element) TabIndex() int {
 
 func (e *Element) SetTabIndex(index int) {
 	e.assertMutable()
+	hadIndex, old := e.hasTabIndex, e.tabIndex
 	e.tabIndex = index
 	e.hasTabIndex = true
+	e.recordTabIndex(hadIndex, old)
 }
 
 // Draggable reports whether the "draggable" attribute is "true", ignoring

@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 type boundary struct {
@@ -344,4 +345,27 @@ func branchBelow(parent, node dom.Node) dom.Node {
 	}
 
 	return node
+}
+
+// GetBoundingClientRect returns the union of the range's client rectangles,
+// or the caret rectangle of a collapsed range.
+func (r *liveRange) GetBoundingClientRect() (geom.Rect, bool) {
+	r.doc.assertInTask()
+
+	if g := r.doc.geometry(); g != nil {
+		return g.RangeBoundingClientRect(r)
+	}
+
+	return geom.Rect{}, false
+}
+
+// GetClientRects returns one rectangle per selected line or leaf element.
+func (r *liveRange) GetClientRects() []geom.Rect {
+	r.doc.assertInTask()
+
+	if g := r.doc.geometry(); g != nil {
+		return g.RangeClientRects(r)
+	}
+
+	return nil
 }

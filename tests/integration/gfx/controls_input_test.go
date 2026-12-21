@@ -233,10 +233,10 @@ func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 	env.Window.Body().AppendChild(element.Box(box))
 	env.Flush()
 
-	// Layout bounds stay at (0, 0) while the painted quad shifts by (+10, +10).
+	// The client rect follows the paint-time transform of (+10, +10).
 	layoutRect := rectOf(t, box)
-	if layoutRect.Origin.X != 0 || layoutRect.Origin.Y != 0 {
-		t.Fatalf("layout origin = %+v, want (0, 0)", layoutRect.Origin)
+	if layoutRect.Origin.X != 10 || layoutRect.Origin.Y != 10 {
+		t.Fatalf("client rect origin = %+v, want (10, 10)", layoutRect.Origin)
 	}
 	found := false
 	for _, q := range env.LastScene().Rects {

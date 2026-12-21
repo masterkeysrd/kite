@@ -8,6 +8,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/color"
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -20,7 +22,7 @@ func (e *Environment) Contrast(el dom.Element) (float64, bool) {
 		return 0, false
 	}
 
-	box, ok := dom.LayoutOf(e.Document()).ContentRect(el)
+	box, ok := contentBox(el)
 	if !ok {
 		return 0, false
 	}
@@ -46,6 +48,43 @@ func (e *Environment) Contrast(el dom.Element) (float64, bool) {
 	}
 
 	return 0, false
+}
+
+// contentBox derives el's content rectangle from CSSOM View box metrics and
+// computed padding without reaching into internal layout state.
+func contentBox(el dom.Element) (geom.Rect, bool) {
+	rect, ok := el.GetBoundingClientRect()
+	if !ok {
+		return geom.Rect{}, false
+	}
+
+	host := term.TerminalFrom(el.OwnerDocument())
+	if host == nil {
+		return geom.Rect{}, false
+	}
+
+	computed, ok := host.GetComputedStyle(el)
+	if !ok {
+		return geom.Rect{}, false
+	}
+
+	paddingBox := geom.Rect{
+		Origin: geom.Point{
+			X: rect.Origin.X + el.ClientLeft(),
+			Y: rect.Origin.Y + el.ClientTop(),
+		},
+		Size: geom.Size{
+			Width:  el.ClientWidth(),
+			Height: el.ClientHeight(),
+		},
+	}
+
+	return paddingBox.Inset(geom.Edges{
+		Top:    float32(computed.Padding.Top),
+		Right:  float32(computed.Padding.Right),
+		Bottom: float32(computed.Padding.Bottom),
+		Left:   float32(computed.Padding.Left),
+	}), true
 }
 
 func trueColor(c stdcolor.Color) bool {

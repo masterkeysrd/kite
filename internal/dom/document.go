@@ -39,6 +39,7 @@ type Document struct {
 	hasFocus      bool
 	selection     *selection
 	ranges        rangeRegistry
+	mutations     *mutationRegistry // nil while no MutationObserver observes
 
 	// mutating is the reentrancy guard. It is true while an attach or detach
 	// walk is executing. Ancestor-mutation inside a lifecycle callback is
@@ -368,6 +369,49 @@ func (d *Document) Host() dom.Host {
 	}
 
 	return d.runtime.Host()
+}
+
+// geometry returns the host's CSSOM View provider, or nil unhosted.
+func (d *Document) geometry() Geometry {
+	if d.runtime == nil {
+		return nil
+	}
+
+	return d.runtime.Geometry()
+}
+
+// ElementFromPoint returns the topmost public element at the viewport point.
+func (d *Document) ElementFromPoint(x, y float32) dom.Element {
+	d.assertInTask()
+
+	if g := d.geometry(); g != nil {
+		return g.ElementFromPoint(x, y)
+	}
+
+	return nil
+}
+
+// ElementsFromPoint returns the public elements at the viewport point,
+// topmost first.
+func (d *Document) ElementsFromPoint(x, y float32) []dom.Element {
+	d.assertInTask()
+
+	if g := d.geometry(); g != nil {
+		return g.ElementsFromPoint(x, y)
+	}
+
+	return nil
+}
+
+// CaretPositionFromPoint resolves the caret at the viewport point.
+func (d *Document) CaretPositionFromPoint(x, y float32) (dom.CaretPosition, bool) {
+	d.assertInTask()
+
+	if g := d.geometry(); g != nil {
+		return g.CaretPositionFromPoint(x, y)
+	}
+
+	return dom.CaretPosition{}, false
 }
 
 // BindHost binds the runtime once before publication and gives its focus

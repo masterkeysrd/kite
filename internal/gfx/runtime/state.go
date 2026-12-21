@@ -119,6 +119,14 @@ func (r documentRuntime) CaretLayout() internaldom.CaretLayout {
 	return r.window.layout
 }
 
+func (r documentRuntime) Geometry() internaldom.Geometry {
+	if r.window.layout == nil {
+		return nil
+	}
+
+	return r.window.layout
+}
+
 func (r documentRuntime) IsUserSelectable(n dom.Node) bool {
 	if r.window.layout == nil {
 		return true

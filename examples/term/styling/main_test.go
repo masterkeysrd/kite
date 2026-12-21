@@ -274,12 +274,14 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.Flush()
 	h.ExpectScreen().ToContainText("Transform: translate(4, 0) · Hits: 0")
 
-	// Layout bounds of siblings and target itself must not shift under paint-only Transform.
+	// Siblings do not shift; the target's client rect follows the transform.
 	if got := boundsOf(t, h, "motion-trailing-box"); got != trailingBefore {
 		t.Fatalf("trailing sibling shifted under paint-only Transform: got %+v, want %+v", got, trailingBefore)
 	}
-	if got := boundsOf(t, h, "motion-target-btn"); got != targetBefore {
-		t.Fatalf("target layout bounds shifted under paint-only Transform: got %+v, want %+v", got, targetBefore)
+	wantTarget := targetBefore
+	wantTarget.Origin.X += 4
+	if got := boundsOf(t, h, "motion-target-btn"); got != wantTarget {
+		t.Fatalf("target client rect under Transform: got %+v, want %+v", got, wantTarget)
 	}
 
 	// Click at the translated visual center (+4 cells to the right of layout center).

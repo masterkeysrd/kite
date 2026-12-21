@@ -157,8 +157,10 @@ func (h StdoutHandle) Write(s string) {
 // Size returns the current terminal viewport size.
 func (h StdoutHandle) Size() geom.Size {
 	if h.getDoc != nil {
-		if layout := dom.LayoutOf(h.getDoc()); layout != nil {
-			return layout.ViewportSize()
+		if doc := h.getDoc(); doc != nil {
+			if host := doc.Host(); host != nil {
+				return host.ViewportSize()
+			}
 		}
 	}
 	return geom.Size{}

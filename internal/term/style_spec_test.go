@@ -93,10 +93,10 @@ type fakeDocument struct {
 	record func(dom.Element)
 }
 
-func newFakeDocument(layout dom.Layout) *fakeDocument {
+func newFakeDocument(layout internaldom.Geometry) *fakeDocument {
 	d := internaldom.NewDocument()
 	h := domtest.NewStandaloneHost(d, nil, nil)
-	h.Geometry = layout
+	h.LayoutSource = layout
 
 	record, _ := internaldom.BindHost(d, h)
 
@@ -104,7 +104,7 @@ func newFakeDocument(layout dom.Layout) *fakeDocument {
 }
 
 type fakeLayout struct {
-	dom.Layout
+	internaldom.Geometry
 	size geom.Size
 }
 

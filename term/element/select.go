@@ -372,12 +372,8 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 
 	// Calculate width from Select element
 	width := style.Cells(25)
-	if d := s.OwnerDocument(); d != nil {
-		if v := dom.LayoutOf(d); v != nil {
-			if rect, ok := v.BoundingClientRect(s); ok {
-				width = style.Cells(int(max(25, rect.Size.Width)))
-			}
-		}
+	if rect, ok := s.GetBoundingClientRect(); ok {
+		width = style.Cells(int(max(25, rect.Size.Width)))
 	}
 
 	// Create overlay content

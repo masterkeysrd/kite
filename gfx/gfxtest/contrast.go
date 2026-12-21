@@ -52,7 +52,7 @@ func (e *Environment) BackgroundColor(el dom.Element) (style.Color, bool) {
 		return style.Color{}, false
 	}
 
-	box, ok := dom.LayoutOf(doc).ContentRect(el)
+	box, ok := e.contentBox(el)
 	if !ok || box.Size.Width <= 0 || box.Size.Height <= 0 {
 		return style.Color{}, false
 	}
@@ -63,6 +63,38 @@ func (e *Environment) BackgroundColor(el dom.Element) (style.Color, bool) {
 	}
 
 	return e.LastScene().backgroundAt(centre)
+}
+
+// contentBox derives el's content rectangle from CSSOM View box metrics and
+// computed padding without reaching into internal layout state.
+func (e *Environment) contentBox(el dom.Element) (geom.Rect, bool) {
+	rect, ok := el.GetBoundingClientRect()
+	if !ok {
+		return geom.Rect{}, false
+	}
+
+	computed, ok := e.GetComputedStyle(el)
+	if !ok {
+		return geom.Rect{}, false
+	}
+
+	paddingBox := geom.Rect{
+		Origin: geom.Point{
+			X: rect.Origin.X + el.ClientLeft(),
+			Y: rect.Origin.Y + el.ClientTop(),
+		},
+		Size: geom.Size{
+			Width:  el.ClientWidth(),
+			Height: el.ClientHeight(),
+		},
+	}
+
+	return paddingBox.Inset(geom.Edges{
+		Top:    computed.Padding.Top,
+		Right:  computed.Padding.Right,
+		Bottom: computed.Padding.Bottom,
+		Left:   computed.Padding.Left,
+	}), true
 }
 
 func (s SceneSnapshot) backgroundAt(point geom.Point) (style.Color, bool) {

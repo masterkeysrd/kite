@@ -75,4 +75,7 @@ const (
 	NotAllowedError Error = "NotAllowedError"
 	// TypeError models WebIDL TypeError, not a DOMException.
 	TypeError Error = "TypeError"
+	// RangeError models WebIDL RangeError, not a DOMException. It reports a
+	// numeric argument outside its allowed range.
+	RangeError Error = "RangeError"
 )

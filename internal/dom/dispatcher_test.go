@@ -159,6 +159,8 @@ type checkpointScope struct{}
 
 func (checkpointScope) AssertInTask() {}
 
+func (checkpointScope) Invoke(fn func()) { fn() }
+
 func (checkpointScope) InvokeListener(fn dom.Listener, e dom.Event) {
 	fn(e)
 	e.PreventDefault()

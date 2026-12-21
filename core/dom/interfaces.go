@@ -87,12 +87,27 @@ type Host interface {
 	// or the first future abort. Use signals on this loop. Nil inputs are
 	// ignored; with no inputs the signal never aborts.
 	AnySignal(signals ...AbortSignal) AbortSignal
+	// NewMutationObserver creates an observer whose callback runs on this
+	// host's loop at the next microtask checkpoint after a mutation.
+	NewMutationObserver(callback MutationCallback) MutationObserver
+	// NewResizeObserver creates an observer whose callback runs on this
+	// host's loop after layout and before paint of a frame.
+	NewResizeObserver(callback ResizeObserverCallback) ResizeObserver
+	// NewIntersectionObserver creates an observer whose callback runs on this
+	// host's loop after layout and before paint of a frame. It returns
+	// [TypeError] for an invalid root and [RangeError] for a threshold
+	// outside [0, 1].
+	NewIntersectionObserver(
+		callback IntersectionObserverCallback,
+		options IntersectionObserverInit,
+	) (IntersectionObserver, error)
 
 	// Document returns the hosted tree during setup or on the host loop.
 	Document() Document
 
-	// Layout returns geometry queries on the host loop, or nil without a provider.
-	Layout() Layout
+	// ViewportSize returns the viewport dimensions on the host loop, or the
+	// zero size without layout.
+	ViewportSize() geom.Size
 
 	// RequestAnimationFrame runs fn once on the document loop with the frame's
 	// shared timestamp. Registration and cancellation are safe from any goroutine.
@@ -297,9 +312,33 @@ type Element interface {
 	// ScrollBy shifts the offset by the given delta on the document loop.
 	ScrollBy(dx, dy float32)
 
-	// GetBoundingClientRect returns the scrolled border box on the document
-	// loop and reports whether geometry is available.
+	// GetBoundingClientRect returns the union of the element's border boxes in
+	// viewport coordinates, after scrolling and transforms, on the document
+	// loop. It reports whether the element is rendered.
 	GetBoundingClientRect() (geom.Rect, bool)
+	// GetClientRects returns one viewport rectangle per rendered fragment on
+	// the document loop, for example one per line of an inline element. An
+	// unrendered element returns nil.
+	GetClientRects() []geom.Rect
+	// ClientTop returns the top border width on the document loop.
+	ClientTop() float32
+	// ClientLeft returns the left border width on the document loop.
+	ClientLeft() float32
+	// ClientWidth returns the padding box width without reserved scrollbars
+	// on the document loop, or 0 when unrendered.
+	ClientWidth() float32
+	// ClientHeight returns the padding box height without reserved
+	// scrollbars on the document loop, or 0 when unrendered.
+	ClientHeight() float32
+	// ScrollWidth returns the width of the scrollable content on the
+	// document loop, or 0 when unrendered.
+	ScrollWidth() float32
+	// ScrollHeight returns the height of the scrollable content on the
+	// document loop, or 0 when unrendered.
+	ScrollHeight() float32
+	// ScrollIntoView scrolls every scrollable ancestor so the element aligns
+	// with opts on the document loop.
+	ScrollIntoView(opts ScrollIntoViewOptions)
 
 	// TabIndex returns the keyboard navigation index on the document loop.
 	TabIndex() int
@@ -487,29 +526,16 @@ type Document interface {
 
 	// Host returns the permanent host or nil for an unhosted tree on the document loop.
 	Host() Host
-}
 
-// Layout provides geometry queries on the document loop. Measurements use
-// terminal cells or GFX pixels. Queries may refresh pending layout.
-type Layout interface {
-	// ContentRect returns the scrolled content box without reserved scrollbars
-	// on the document loop.
-	ContentRect(n Node) (geom.Rect, bool)
-
-	// BoundingClientRect returns the scrolled border box on the document loop.
-	BoundingClientRect(n Node) (geom.Rect, bool)
-
-	// Size returns the node's logical dimensions on the document loop.
-	Size(n Node) (geom.Size, bool)
-
-	// ScrollbarSize returns the space reserved for scrollbars on the document loop.
-	ScrollbarSize(n Node) geom.Size
-
-	// MaxScroll returns the maximum horizontal and vertical offsets on the document loop.
-	MaxScroll(n Node) (x, y float32)
-
-	// ViewportSize returns the viewport dimensions on the document loop.
-	ViewportSize() geom.Size
+	// ElementFromPoint returns the topmost public element at the viewport
+	// point on the document loop, or nil outside the viewport or over nothing.
+	ElementFromPoint(x, y float32) Element
+	// ElementsFromPoint returns every public element at the viewport point on
+	// the document loop, topmost first, without duplicates.
+	ElementsFromPoint(x, y float32) []Element
+	// CaretPositionFromPoint resolves the caret at the viewport point on the
+	// document loop. It reports false outside the viewport or without layout.
+	CaretPositionFromPoint(x, y float32) (CaretPosition, bool)
 }
 
 // Direction identifies a navigation direction independently of any loop.
@@ -629,6 +655,15 @@ type Range interface {
 	// Collapse moves both boundaries to the start if toStart is true, or to
 	// the end otherwise, on the document loop.
 	Collapse(toStart bool)
+
+	// GetBoundingClientRect returns the union of GetClientRects in viewport
+	// coordinates on the document loop. A collapsed range in rendered content
+	// returns a zero-width caret rectangle. It reports false when unrendered.
+	GetBoundingClientRect() (geom.Rect, bool)
+	// GetClientRects returns one viewport rectangle per selected text line and
+	// per fully selected leaf element on the document loop. A collapsed or
+	// unrendered range returns nil.
+	GetClientRects() []geom.Rect
 
 	// String returns the text in the range on the document loop.
 	String() string

@@ -89,11 +89,28 @@ func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
 	if state != nil {
 		return state.MediaContext()
 	}
-	if layout := dom.LayoutOf(n); layout != nil {
-		return style.MediaContext{Viewport: layout.ViewportSize()}
+	if host := hostOf(n); host != nil {
+		return style.MediaContext{Viewport: host.ViewportSize()}
 	}
 
 	return style.MediaContext{}
+}
+
+// hostOf returns the host presenting n's document, or nil when n has none.
+func hostOf(n dom.Node) dom.Host {
+	if n == nil {
+		return nil
+	}
+
+	doc, ok := n.(dom.Document)
+	if !ok {
+		doc = n.OwnerDocument()
+	}
+	if doc == nil {
+		return nil
+	}
+
+	return doc.Host()
 }
 
 func hasPseudoRules(s style.Style) bool {

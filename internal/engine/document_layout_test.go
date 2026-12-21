@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -713,31 +712,5 @@ func BenchmarkHitTest_InteractionTree(b *testing.B) {
 	for b.Loop() {
 		_ = dl.HitTest(float32(i%cols), float32((i/cols)%rows))
 		i++
-	}
-}
-
-func TestDocumentLayoutPublicLayoutSealsInternals(t *testing.T) {
-	t.Parallel()
-
-	p, _, _ := newBenchPipeline(1, 1)
-	dl := p.DocumentLayout()
-	pub := dl.PublicLayout()
-	if pub == nil {
-		t.Fatal("PublicLayout returned nil")
-	}
-	if pub != dl.PublicLayout() {
-		t.Error("PublicLayout must return equal values across calls")
-	}
-	if _, ok := pub.(internaldom.CaretLayout); ok {
-		t.Error("PublicLayout must not satisfy internaldom.CaretLayout")
-	}
-	wantMethods := reflect.TypeFor[dom.Layout]().NumMethod()
-	if got := reflect.TypeOf(pub).NumMethod(); got != wantMethods {
-		t.Errorf("PublicLayout exposes %d methods, want only the %d dom.Layout methods",
-			got, wantMethods)
-	}
-	var nilDL *DocumentLayout[struct{}, struct{}, int]
-	if nilDL.PublicLayout() != nil {
-		t.Error("nil DocumentLayout.PublicLayout must return nil")
 	}
 }

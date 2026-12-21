@@ -41,6 +41,7 @@ func TestError(t *testing.T) {
 		OperationError:             "OperationError",
 		NotAllowedError:            "NotAllowedError",
 		TypeError:                  "TypeError",
+		RangeError:                 "RangeError",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wrapped := fmt.Errorf("%w: detail", kind)

@@ -72,6 +72,12 @@ func (l *appLoop) InvokeListener(fn event.Listener, ev event.Event) {
 	fn(ev)
 }
 
+func (l *appLoop) Invoke(fn func()) {
+	l.depth++
+	defer l.leaveListener()
+	fn()
+}
+
 func (l *appLoop) leaveListener() {
 	l.depth--
 	if l.depth != 0 || l.checking {

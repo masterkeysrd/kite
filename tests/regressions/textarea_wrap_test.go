@@ -2,11 +2,10 @@
 package regressions
 
 import (
-	"github.com/masterkeysrd/kite/core/dom"
-
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -63,7 +62,7 @@ func TestTextAreaControlledWrap(t *testing.T) {
 			for i, ch := range input {
 				h.Type(string(ch))
 				n := i + 1
-				box, ok := dom.LayoutOf(h.Document()).ContentRect(area)
+				box, ok := internaldom.GeometryFor(h.Document()).ContentRect(area)
 				if !ok || box.Size.Width <= 0 || int(box.Origin.X) != tc.inset {
 					t.Fatalf("after %d keys: unexpected content box %+v", n, box)
 				}

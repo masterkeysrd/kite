@@ -133,7 +133,6 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 }
 
 type mockListLayout struct {
-	dom.Layout
 	styles []*layout.Style
 }
 

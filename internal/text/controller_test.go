@@ -205,7 +205,7 @@ func TestCaretScrollIntoPadding(t *testing.T) {
 		editor, owner, doc := newTestEditor("abcdef")
 		layout := singleLineLayout{padding: padding}
 		services := domtest.NewStandaloneHost(doc, nil, nil)
-		services.Geometry = layout
+		services.LayoutSource = layout
 		services.TextGeometry = layout
 		internaldom.BindHost(doc, services)
 		editor.RequestCaretScroll()
@@ -231,7 +231,7 @@ func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
 	editor, owner, doc := newTestEditor("abcdef")
 	layout := singleLineLayout{}
 	services := domtest.NewStandaloneHost(doc, nil, nil)
-	services.Geometry = layout
+	services.LayoutSource = layout
 	services.TextGeometry = layout
 	internaldom.BindHost(doc, services)
 	editor.RequestCaretScroll()

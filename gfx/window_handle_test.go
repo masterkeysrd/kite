@@ -11,8 +11,11 @@ import (
 func TestWindowListenerShortcuts(t *testing.T) {
 	rig := newRig(t, gfx.AppConfig{QuitPolicy: gfx.QuitExplicitly}, 0)
 	win := rig.app.TestWindow(gfx.WindowConfig{Title: "initial"})
-	if win.Document().Host() != win || win.Document().Host().Layout() != win.Layout() {
-		t.Fatal("document host does not match the window and its geometry provider")
+	if win.Document().Host() != win {
+		t.Fatal("document host does not match the window")
+	}
+	if win.Document().Host().ViewportSize() != win.ViewportSize() {
+		t.Fatal("document host viewport does not match the window viewport")
 	}
 
 	var ready, changes atomic.Int32

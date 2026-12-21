@@ -23,8 +23,11 @@ func (p *parentNode) Append(nodes ...dom.Node) {
 func (p *parentNode) ReplaceChildren(nodes ...dom.Node) {
 	p.assertMutable()
 	child := p.convert(nodes)
+	batch := p.beginBatch(nil, nil)
+	defer batch.flush()
+
 	for p.firstChild != nil {
-		p.unlink(treeNode(p.firstChild))
+		p.detach(treeNode(p.firstChild))
 	}
 	p.insert(child, nil)
 }
@@ -71,9 +74,13 @@ func (b *BaseNode) replaceWith(nodes []dom.Node) {
 	if child == b {
 		return
 	}
+
+	batch := parent.beginBatch(b.prev, ref)
+	defer batch.flush()
+
 	if child != nil && child.kind == dom.KindDocumentFragment {
 		if asBase(b.parent) == parent {
-			parent.unlink(b)
+			parent.detach(b)
 		}
 		parent.insert(child, ref)
 
@@ -143,6 +150,8 @@ func (b *BaseNode) convert(nodes []dom.Node) *BaseNode {
 	return treeNode(group)
 }
 
+// insert links child, or a fragment's children, before ref. Observers get one
+// childList record, or the active batch collects the added nodes.
 func (b *BaseNode) insert(child *BaseNode, ref dom.Node) {
 	if child == nil {
 		b.notifyStructureChange()
@@ -154,23 +163,44 @@ func (b *BaseNode) insert(child *BaseNode, ref dom.Node) {
 	}
 	child.adopt(b.ownerDocument)
 
-	first := child.self
-	if child.kind == dom.KindDocumentFragment {
-		first = child.firstChild
-		for child.firstChild != nil {
-			item := treeNode(child.firstChild)
-			child.unlink(item)
-			b.linkBefore(item, ref)
-		}
-		child.MarkNeedsSync()
-	} else {
-		b.linkBefore(child, ref)
-	}
+	reg := b.observerRegistry()
+	previous := b.insertionPrevious(ref)
+	first, added := b.linkAll(child, ref, reg != nil)
 	b.notifyStructureChange()
+	if reg != nil {
+		reg.noteInsertion(b, added, previous, ref)
+	}
 
 	if d, ok := b.ownerDocument.(*Document); ok && b.connected {
 		for node := first; node != nil && node != ref; node = node.NextSibling() {
 			d.attachWalk(b.self, node)
 		}
 	}
+}
+
+// linkAll links child, or each child of a fragment, before ref. It returns
+// the first linked node and, when track is set, every linked node.
+func (b *BaseNode) linkAll(child *BaseNode, ref dom.Node, track bool) (dom.Node, []dom.Node) {
+	if child.kind != dom.KindDocumentFragment {
+		b.linkBefore(child, ref)
+		if track {
+			return child.self, []dom.Node{child.self}
+		}
+
+		return child.self, nil
+	}
+
+	var added []dom.Node
+	first := child.firstChild
+	for child.firstChild != nil {
+		item := treeNode(child.firstChild)
+		if track {
+			added = append(added, item.self)
+		}
+		child.unlink(item)
+		b.linkBefore(item, ref)
+	}
+	child.MarkNeedsSync()
+
+	return first, added
 }

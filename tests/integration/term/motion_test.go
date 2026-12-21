@@ -80,8 +80,10 @@ func TestMotion_ImperativeAnimateTransformAndBorderIsolation(t *testing.T) {
 	env.Frame()
 	env.Flush()
 	layoutAfter, _ := floatingBox.GetBoundingClientRect()
-	if layoutAfter != layoutBefore {
-		t.Fatalf("Element.Animate(Transform) changed layout bounds: got %+v, want %+v", layoutAfter, layoutBefore)
+	wantAfter := layoutBefore
+	wantAfter.Origin.X = 14
+	if layoutAfter != wantAfter {
+		t.Fatalf("Animate(Transform) client rect: got %+v, want %+v", layoutAfter, wantAfter)
 	}
 	// Layout x=8 + Transform(+6) -> visual x=14 ("┌" at (14,0)).
 	if got := env.Backend.LastFrame().Surface.CellAt(14, 0).Content; got != "┌" {

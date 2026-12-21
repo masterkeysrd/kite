@@ -179,8 +179,8 @@ func UseViewportSize() geom.Size {
 
 	var initialSize geom.Size
 	if doc != nil {
-		if layout := dom.LayoutOf(doc); layout != nil {
-			initialSize = layout.ViewportSize()
+		if host := doc.Host(); host != nil {
+			initialSize = host.ViewportSize()
 		}
 	}
 
@@ -196,8 +196,8 @@ func UseViewportSize() geom.Size {
 		}
 
 		// Initial sync
-		if layout := dom.LayoutOf(targetDoc); layout != nil {
-			currSize := layout.ViewportSize()
+		if docHost := targetDoc.Host(); docHost != nil {
+			currSize := docHost.ViewportSize()
 			if currSize != size() {
 				setSize(currSize)
 			}
@@ -205,8 +205,8 @@ func UseViewportSize() geom.Size {
 
 		host := term.TerminalFrom(targetDoc)
 		sub := host.AddEventListener(event.EventResize, func(ev event.Event) {
-			if layout := dom.LayoutOf(targetDoc); layout != nil {
-				setSize(layout.ViewportSize())
+			if docHost := targetDoc.Host(); docHost != nil {
+				setSize(docHost.ViewportSize())
 			}
 		})
 

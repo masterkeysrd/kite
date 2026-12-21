@@ -30,6 +30,7 @@ func (l *switchableLoop) AssertInTask() {
 }
 
 func (*switchableLoop) InvokeListener(fn event.Listener, e event.Event) { fn(e) }
+func (*switchableLoop) Invoke(fn func())                                { fn() }
 func (l *switchableLoop) Scheduler() scheduler.Scheduler                { return &l.queue }
 func (l *switchableLoop) IsClosed() bool                                { return l.closed.Load() }
 

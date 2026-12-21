@@ -3,6 +3,7 @@ package spatial
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 )
 
@@ -116,7 +117,7 @@ func bestCandidate(m *focus.Manager, scope *dom.FocusScope, current dom.Element,
 		return nil
 	}
 
-	layout := dom.LayoutOf(m.Document())
+	layout := internaldom.GeometryFor(m.Document())
 	if layout == nil {
 		return nil
 	}
@@ -167,7 +168,7 @@ func rankedCandidates(m *focus.Manager, scope *dom.FocusScope, current dom.Eleme
 		return nil
 	}
 
-	layout := dom.LayoutOf(m.Document())
+	layout := internaldom.GeometryFor(m.Document())
 	if layout == nil {
 		return nil
 	}

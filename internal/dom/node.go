@@ -396,7 +396,7 @@ func (b *BaseNode) RemoveChild(child dom.Node) dom.Node {
 	if asBase(cBase.parent) != b {
 		panic(dom.NotFoundError)
 	}
-	b.unlink(cBase)
+	b.detach(cBase)
 	b.notifyStructureChange()
 
 	return cBase.self

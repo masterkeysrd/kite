@@ -278,7 +278,7 @@ func (r *testRender) IsAnonymous() bool                     { return false }
 func (r *testRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 type testLayout struct {
-	dom.Layout // stub
+	internaldom.Geometry // stub
 }
 
 func (v *testLayout) IsRendered(n dom.Node) bool {
@@ -821,7 +821,7 @@ func newBenchManager(root *testObject) *focus.Manager {
 	doc := internaldom.NewDocument()
 	host := domtest.NewStandaloneHost(doc, nil, nil)
 	geometry := &testLayout{}
-	host.Geometry = geometry
+	host.LayoutSource = geometry
 	host.Manager = focus.NewManager(doc, geometry.IsRendered)
 	m := host.BindFocus()
 	m.ActiveScope().Root = root

@@ -237,6 +237,14 @@ func (e *documentLoop) CaretLayout() internaldom.CaretLayout {
 	return e.layout
 }
 
+func (e *documentLoop) Geometry() internaldom.Geometry {
+	if e.layout == nil {
+		return nil
+	}
+
+	return e.layout
+}
+
 func (e *documentLoop) IsUserSelectable(n dom.Node) bool {
 	if e.layout == nil {
 		return true
@@ -363,6 +371,9 @@ func New(b backend.Backend, opts Options) *Terminal {
 		CanPruneSubtree:  e.paintEngine.CanPruneHitTest,
 		ScrollOffset:     termScrollOffset,
 		ScrollbarHitTest: termScrollbarHitTest,
+		InvokeCallback:   e.loop.Invoke,
+		RequestFrame:     e.RequestFrame,
+		Now:              e.Now,
 	}
 	e.pipeline = engine.NewPipeline(e.document, e.renderView, e.focusManager, strategies)
 	e.pipeline.SetPaintWakeup(e.RequestFrame)
@@ -445,18 +456,38 @@ func New(b backend.Backend, opts Options) *Terminal {
 // RenderView returns the root render object owned by this terminal.
 func (e *Terminal) RenderView() *render.RenderView { return e.renderView }
 
-// Layout returns geometry queries on the terminal loop.
-func (e *Terminal) Layout() dom.Layout {
+// ViewportSize returns the terminal viewport in cells on the terminal loop,
+// or the zero size before layout exists.
+func (e *Terminal) ViewportSize() geom.Size {
 	e.loop.AssertInTask()
 	if e.layout == nil {
-		return nil
+		return geom.Size{}
 	}
 
-	return e.layout.PublicLayout()
+	return e.layout.ViewportSize()
 }
 
 // Document returns the logical document root.
 func (e *Terminal) Document() dom.Document { return e.document }
+
+// NewResizeObserver creates an observer of element sizes in the terminal.
+func (e *Terminal) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
+	return e.pipeline.NewResizeObserver(cb)
+}
+
+// NewIntersectionObserver creates an observer of element visibility in the
+// terminal.
+func (e *Terminal) NewIntersectionObserver(
+	cb dom.IntersectionObserverCallback,
+	options dom.IntersectionObserverInit,
+) (dom.IntersectionObserver, error) {
+	return e.pipeline.NewIntersectionObserver(cb, options)
+}
+
+// NewMutationObserver creates an observer of the terminal's document.
+func (e *Terminal) NewMutationObserver(cb dom.MutationCallback) dom.MutationObserver {
+	return internaldom.NewMutationObserver(e.document, cb)
+}
 
 // PaintEngine returns the internal paint engine.
 func (e *Terminal) PaintEngine() *paint.PaintEngine { return e.paintEngine }
@@ -1670,11 +1701,11 @@ func (e *Terminal) handleDefaultKeyAction(ev *event.KeyEvent) {
 }
 
 func (e *Terminal) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
-	v := e.Layout()
-	if v == nil {
+	e.loop.AssertInTask()
+	if e.layout == nil {
 		return
 	}
-	if bounds, found := v.BoundingClientRect(target); found {
+	if bounds, found := e.layout.BoundingClientRect(target); found {
 		ev.Local = e.localPoint(target, geom.Point{
 			X: ev.Screen.X - bounds.Origin.X,
 			Y: ev.Screen.Y - bounds.Origin.Y,

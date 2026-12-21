@@ -50,64 +50,81 @@ func TestSetIDConnectedWrapper(t *testing.T) {
 }
 
 type mockLayout struct {
-	rects map[dom.Node]geom.Rect
+	rects    map[dom.Node]geom.Rect
+	viewport geom.Size
 }
 
 func (m *mockLayout) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
-func (m *mockLayout) IsRendered(n dom.Node) bool {
-	_, ok := m.rects[n]
-	return ok
-}
 func (m *mockLayout) ContentRect(n dom.Node) (geom.Rect, bool) {
 	return m.BoundingClientRect(n)
 }
-func (m *mockLayout) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
-func (m *mockLayout) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
-func (m *mockLayout) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
-	return geom.Point{}, false
-}
-func (m *mockLayout) MoveCursorVertically(_ dom.Node, offset, _ int, _ geom.Point) int {
-	return offset
-}
-func (m *mockLayout) ScrollbarSize(dom.Node) geom.Size    { return geom.Size{} }
-func (m *mockLayout) Size(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
-func (m *mockLayout) MaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
-func (m *mockLayout) ViewportSize() geom.Size             { return geom.Size{} }
-func (m *mockLayout) LayoutVersion() uint64               { return 0 }
+func (m *mockLayout) ClientRects(n dom.Node) []geom.Rect {
+	rect, ok := m.rects[n]
+	if !ok {
+		return nil
+	}
 
-func TestLayoutOf(t *testing.T) {
-	bare := NewDocument()
+	return []geom.Rect{rect}
+}
+func (m *mockLayout) RangeClientRects(dom.Range) []geom.Rect { return nil }
+func (m *mockLayout) RangeBoundingClientRect(dom.Range) (geom.Rect, bool) {
+	return geom.Rect{}, false
+}
+func (m *mockLayout) ClientBox(dom.Element) (top, left, width, height float32) {
+	return 0, 0, 0, 0
+}
+func (m *mockLayout) ScrollSize(dom.Element) (width, height float32) { return 0, 0 }
+func (m *mockLayout) MaxScroll(n dom.Node) (x, y float32)            { return 0, 0 }
+func (m *mockLayout) ViewportSize() geom.Size                        { return m.viewport }
+func (m *mockLayout) ElementFromPoint(x, y float32) dom.Element      { return nil }
+func (m *mockLayout) ElementsFromPoint(x, y float32) []dom.Element   { return nil }
+func (m *mockLayout) CaretPositionFromPoint(x, y float32) (dom.CaretPosition, bool) {
+	return dom.CaretPosition{}, false
+}
+func (m *mockLayout) ScrollIntoView(dom.Element, dom.ScrollIntoViewOptions) {}
+
+var _ Geometry = (*mockLayout)(nil)
+
+func TestHostViewportSize(t *testing.T) {
+	viewport := geom.Size{Width: 80, Height: 24}
+
+	withLayout := NewDocument()
+	BindHost(withLayout, &testHost{
+		doc:      withLayout,
+		geometry: &mockLayout{viewport: viewport},
+	})
+
 	withoutLayout := NewDocument()
 	BindHost(withoutLayout, &testHost{doc: withoutLayout})
 
-	doc := NewDocument()
-	host := &testHost{doc: doc, geometry: &mockLayout{}}
-	BindHost(doc, host)
-
-	unbound := NewDocument()
-	BindHost(unbound, &testHost{doc: unbound, geometry: &mockLayout{}})
-	resetHostForTest(unbound)
-
 	for _, tc := range []struct {
 		name string
-		node dom.Node
-		want dom.Layout
+		doc  dom.Document
+		want geom.Size
 	}{
-		{name: "nil"},
-		{name: "unhosted", node: bare.Body()},
-		{name: "no provider", node: withoutLayout},
-		{name: "document", node: doc, want: host.Layout()},
-		{name: "element", node: doc.Body(), want: host.Layout()},
-		{name: "unbound", node: unbound.Body()},
+		{name: "with geometry", doc: withLayout, want: viewport},
+		{name: "without geometry", doc: withoutLayout},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := dom.LayoutOf(tc.node); got != tc.want {
-				t.Errorf("LayoutOf = %v, want %v", got, tc.want)
+			if got := tc.doc.Host().ViewportSize(); got != tc.want {
+				t.Errorf("ViewportSize = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestGeometryForWithoutProvider(t *testing.T) {
+	withoutLayout := NewDocument()
+	BindHost(withoutLayout, &testHost{doc: withoutLayout})
+
+	if got := GeometryFor(withoutLayout); got != nil {
+		t.Errorf("GeometryFor without provider = %v, want nil", got)
+	}
+	if _, ok := withoutLayout.Body().GetBoundingClientRect(); ok {
+		t.Error("GetBoundingClientRect without provider reported a rect")
 	}
 }
 

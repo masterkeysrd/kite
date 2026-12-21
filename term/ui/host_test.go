@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/scheduler"
@@ -117,7 +116,7 @@ func TestDefaultBodyFillsViewport(t *testing.T) {
 	for _, size := range []geom.Size{{Width: 80, Height: 24}, {Width: 42, Height: 9}} {
 		env.Resize(int(size.Width), int(size.Height))
 		env.Flush()
-		rect, ok := dom.LayoutOf(doc).BoundingClientRect(body)
+		rect, ok := body.GetBoundingClientRect()
 		if !ok || rect != (geom.Rect{Size: size}) {
 			t.Errorf("body bounds = %v, found = %v, want viewport %v", rect, ok, size)
 		}

@@ -24,20 +24,12 @@ func TestUseKeyOutsideRender(t *testing.T) {
 	ui.UseKey("", nil)
 }
 
-type mockViewportLayout struct {
-	dom.Layout // stub
-	size       geom.Size
-}
-
-func (v *mockViewportLayout) ViewportSize() geom.Size { return v.size }
-
 func TestUseViewportSize(t *testing.T) {
 	scheduler := new(kitextest.Scheduler)
 	doc := term.NewDocument()
 	window := &mockTerminal{doc: doc, scheduler: scheduler}
 	window.bind()
-	layout := &mockViewportLayout{size: geom.Size{Width: 80, Height: 24}}
-	window.geometry = layout
+	window.viewport = geom.Size{Width: 80, Height: 24}
 
 	container := doc.Body()
 
@@ -60,7 +52,7 @@ func TestUseViewportSize(t *testing.T) {
 	}
 
 	// 2. Change viewport size and dispatch EventResize
-	layout.size = geom.Size{Width: 100, Height: 40}
+	window.viewport = geom.Size{Width: 100, Height: 40}
 	internaldom.Dispatch(
 		nil,
 		event.NewResizeEvent(100, 40),
@@ -83,7 +75,7 @@ type mockServices struct{ term.Terminal }
 type mockTerminal struct {
 	mockServices
 	internaldom.Target
-	geometry  dom.Layout
+	viewport  geom.Size
 	doc       dom.Document
 	scheduler term.Scheduler
 	title     string
@@ -97,7 +89,7 @@ func (m *mockTerminal) bind() {
 	internaldom.BindHost(m.doc, host)
 }
 
-func (m *mockTerminal) Layout() dom.Layout { return m.geometry }
+func (m *mockTerminal) ViewportSize() geom.Size { return m.viewport }
 
 func (m *mockTerminal) SetTitle(title string) { m.title = title }
 

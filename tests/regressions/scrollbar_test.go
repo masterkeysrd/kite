@@ -2,8 +2,6 @@
 package regressions
 
 import (
-	"github.com/masterkeysrd/kite/core/dom"
-
 	"image/color"
 	"testing"
 
@@ -37,9 +35,19 @@ func TestTermScrollbarRange(t *testing.T) {
 			box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
 			env.Mount(box)
 			env.Flush()
-			bars := dom.LayoutOf(box).ScrollbarSize(box)
-			if bars.Width != tc.gutter || bars.Height != tc.gutter {
-				t.Errorf("gutter = %v, want %g on both axes", bars, tc.gutter)
+			rect, ok := box.GetBoundingClientRect()
+			if !ok {
+				t.Fatal("box has no bounds")
+			}
+			barWidth := rect.Size.Width - box.ClientWidth() - 2*box.ClientLeft()
+			barHeight := rect.Size.Height - box.ClientHeight() - 2*box.ClientTop()
+			if barWidth != tc.gutter || barHeight != tc.gutter {
+				t.Errorf(
+					"gutter = (%g,%g), want %g on both axes",
+					barWidth,
+					barHeight,
+					tc.gutter,
+				)
 			}
 			cell := env.Backend.LastFrame().Surface.CellAt
 			if cell(0, 4).Content != tc.first || cell(9, 4).Content != "" {

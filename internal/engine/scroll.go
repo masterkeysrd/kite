@@ -40,7 +40,7 @@ type defaultScroller struct {
 
 // OnWheel implements event.Scrollable.
 func (s *defaultScroller) OnWheel(e *event.WheelEvent) {
-	layout := dom.LayoutOf(s.host)
+	layout := internaldom.GeometryFor(s.host.OwnerDocument())
 	if layout == nil {
 		s.host.ScrollBy(e.DeltaX, e.DeltaY)
 		e.StopPropagation()

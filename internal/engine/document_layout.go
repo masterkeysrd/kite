@@ -29,7 +29,7 @@ type InputLayout interface {
 }
 
 var _ InputLayout = (*DocumentLayout[struct{}, struct{}, int])(nil)
-var _ dom.Layout = (*DocumentLayout[struct{}, struct{}, int])(nil)
+var _ internaldom.Geometry = (*DocumentLayout[struct{}, struct{}, int])(nil)
 
 // PointHit is the unified result of a single reverse-paint-order hit-test walk.
 type PointHit struct {
@@ -51,56 +51,11 @@ type ScrollbarQuery struct {
 // layout queries and input. It converts layout quanta to logical port units.
 type DocumentLayout[S any, C comparable, Surf comparable] struct {
 	pipeline *Pipeline[S, C, Surf]
-	public   dom.Layout
 
 	cachedHitValid  bool
 	cachedHitX      float32
 	cachedHitY      float32
 	cachedHitTarget event.EventTarget
-}
-
-// PublicLayout returns a dom.Layout view that exposes only the six public
-// geometry methods, keeping internal engine and caret methods unreachable
-// through interface assertions on Host.Layout().
-func (dl *DocumentLayout[S, C, Surf]) PublicLayout() dom.Layout {
-	if dl == nil {
-		return nil
-	}
-	if dl.public == nil {
-		dl.public = publicLayout[S, C, Surf]{dl: dl}
-	}
-
-	return dl.public
-}
-
-type publicLayout[S any, C comparable, Surf comparable] struct {
-	dl *DocumentLayout[S, C, Surf]
-}
-
-var _ dom.Layout = publicLayout[struct{}, struct{}, int]{}
-
-func (p publicLayout[S, C, Surf]) ContentRect(n dom.Node) (geom.Rect, bool) {
-	return p.dl.ContentRect(n)
-}
-
-func (p publicLayout[S, C, Surf]) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	return p.dl.BoundingClientRect(n)
-}
-
-func (p publicLayout[S, C, Surf]) Size(n dom.Node) (geom.Size, bool) {
-	return p.dl.Size(n)
-}
-
-func (p publicLayout[S, C, Surf]) ScrollbarSize(n dom.Node) geom.Size {
-	return p.dl.ScrollbarSize(n)
-}
-
-func (p publicLayout[S, C, Surf]) MaxScroll(n dom.Node) (float32, float32) {
-	return p.dl.MaxScroll(n)
-}
-
-func (p publicLayout[S, C, Surf]) ViewportSize() geom.Size {
-	return p.dl.ViewportSize()
 }
 
 // SyncDragGhost mirrors the drag preview of session onto view. A running drag
@@ -144,12 +99,6 @@ func (dl *DocumentLayout[S, C, Surf]) rootOffset() layout.Point {
 		return offset()
 	}
 	return layout.Point{}
-}
-
-// BoundingClientRect returns the scrolled border box in logical units.
-func (dl *DocumentLayout[S, C, Surf]) BoundingClientRect(n dom.Node) (geom.Rect, bool) {
-	rect, ok := dl.LayoutBounds(n)
-	return dl.logicalRect(rect), ok
 }
 
 // LayoutBounds returns the scrolled border box in layout quanta.
@@ -661,12 +610,36 @@ type hitContext struct {
 	invScale      float32
 	hasTransforms bool
 	canPrune      func(render.Object) bool
+	// stack collects every eligible target in paint order instead of
+	// stopping at the first, for ElementsFromPoint.
+	stack *[]event.EventTarget
+}
+
+// hit records target and reports whether the walk may stop. A stacking walk
+// keeps going so every element under the point is visited.
+func (h *hitContext) hit(target event.EventTarget) (PointHit, bool) {
+	if h.stack == nil {
+		return PointHit{Target: target}, true
+	}
+
+	*h.stack = append(*h.stack, target)
+
+	return PointHit{}, false
 }
 
 // HitTestPoint performs a single reverse-paint-order walk over overlays and
 // the main fragment tree, returning both the topmost DOM EventTarget and any
 // visible scrollbar hit at (x, y) in logical viewport coordinates.
 func (dl *DocumentLayout[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
+	return dl.hitTestInto(x, y, nil)
+}
+
+// hitTestInto is HitTestPoint that, given a stack, appends every eligible
+// target from topmost to bottommost instead of returning the first.
+func (dl *DocumentLayout[S, C, Surf]) hitTestInto(
+	x, y float32,
+	stack *[]event.EventTarget,
+) PointHit {
 	dl.EnsureFreshLayout()
 	p := dl.pipeline
 	scale := p.QuantumScale
@@ -674,6 +647,7 @@ func (dl *DocumentLayout[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
 	hctx := hitContext{
 		ptU:      layout.Pt(layout.Unit(x*scale), layout.Unit(y*scale)),
 		pt:       geom.Point{X: x, Y: y},
+		stack:    stack,
 		scale:    scale,
 		invScale: 1 / scale,
 		hasTransforms: p.TransformOffset != nil &&
@@ -720,6 +694,17 @@ func (dl *DocumentLayout[S, C, Surf]) HitTestPoint(x, y float32) PointHit {
 	return hit
 }
 
+// hitLeaf records the hit of a childless fragment when it is eligible and
+// reports whether the walk may stop.
+func (h *hitContext) hitLeaf(frag *layout.Fragment) (PointHit, bool) {
+	ro, ok := frag.Node.(render.Object)
+	if frag.IsLineBox || !ok || !hitEligible(ro) {
+		return PointHit{}, false
+	}
+
+	return h.hit(ro.EventTarget())
+}
+
 func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	frag *layout.Fragment,
 	origin layout.Point,
@@ -756,7 +741,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	// Invariant: activeClip always contains ptU.
 	if len(frag.Children) == 0 {
 		if inBounds && ro != nil && !frag.IsLineBox && hitEligible(ro) {
-			return PointHit{Target: ro.EventTarget()}, true
+			return hctx.hit(ro.EventTarget())
 		}
 		return PointHit{}, false
 	}
@@ -816,8 +801,8 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 
 	hitScrollbar := func() (PointHit, bool) {
 		port := &dl.pipeline.Port
-		if port.ScrollbarHitTest == nil || el == nil || !(hasBar || maxX > 0 || maxY > 0) ||
-			!hitEligible(ro) {
+		if hctx.stack != nil || port.ScrollbarHitTest == nil || el == nil ||
+			!(hasBar || maxX > 0 || maxY > 0) || !hitEligible(ro) {
 			return PointHit{}, false
 		}
 		bounds := layout.Rect{Origin: origin, Size: frag.Size}
@@ -884,9 +869,8 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 			} else if outside {
 				continue
 			} else if len(cf.Children) == 0 {
-				cro, ok := cf.Node.(render.Object)
-				if !cf.IsLineBox && ok && hitEligible(cro) {
-					return PointHit{Target: cro.EventTarget()}, true
+				if hit, done := hctx.hitLeaf(cf); done {
+					return hit, true
 				}
 
 				continue
@@ -907,7 +891,7 @@ func (dl *DocumentLayout[S, C, Surf]) hitTestPointFragment(
 	}
 
 	if inBounds && ro != nil && !frag.IsLineBox && hitEligible(ro) {
-		return PointHit{Target: ro.EventTarget()}, true
+		return hctx.hit(ro.EventTarget())
 	}
 	return PointHit{}, false
 }

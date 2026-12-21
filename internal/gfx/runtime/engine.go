@@ -42,6 +42,9 @@ func Loop(e *Window) *engine.Loop[backend.RawEvent] { return &e.loop }
 // SetFrameClock binds animation, paint and caret samples before the loop starts.
 func SetFrameClock(e *Window, clock interface{ Now() time.Time }) {
 	e.clock = clock
+	if e.pipeline != nil {
+		e.pipeline.RestartClock()
+	}
 }
 
 // Start transfers the document to its own goroutine until Close requests shutdown.
@@ -423,7 +426,6 @@ func newLayoutShaper(fonts *text.FontRegistry, p *pipeline) *text.Shaper {
 var _ animation.FrameScheduler = (*Window)(nil)
 var _ engine.InputLayout = (*windowLayout)(nil)
 var _ internaldom.Loop = (*Window)(nil)
-var _ dom.Layout = (*windowLayout)(nil)
 var _ engine.Painter[backend.Surface] = frames{}
 var _ engine.Target[backend.Surface] = frames{}
 var _ port.InteractionState = (*Window)(nil)
@@ -519,14 +521,15 @@ func FromDocument(doc dom.Document) (*Window, bool) {
 	return w, ok
 }
 
-// Layout returns geometry queries on the window loop.
-func (e *Window) Layout() dom.Layout {
+// ViewportSize returns the window viewport on the window loop, or the zero
+// size before layout exists.
+func (e *Window) ViewportSize() geom.Size {
 	e.loop.AssertInTask()
 	if e.layout == nil {
-		return nil
+		return geom.Size{}
 	}
 
-	return e.layout.PublicLayout()
+	return e.layout.ViewportSize()
 }
 
 func (e *Window) initDocument() {
@@ -562,6 +565,10 @@ func (e *Window) initPipeline() uint64 {
 		CanPruneSubtree:  e.painter.CanPruneHitTest,
 		ScrollOffset:     scrollOffset,
 		ScrollbarHitTest: scrollbarHitTest,
+		DevicePixelRatio: e.ScaleFactor,
+		InvokeCallback:   e.loop.Invoke,
+		RequestFrame:     e.RequestFrame,
+		Now:              e.Now,
 	}
 	e.pipeline = engine.NewPipeline(e.doc, e.tree, e.focus, strategies)
 	e.layout = e.pipeline.DocumentLayout()
@@ -857,6 +864,25 @@ func NotifyClose(e *Window) {
 
 func (e *Window) Document() dom.Document {
 	return e.doc
+}
+
+// NewResizeObserver creates an observer of element sizes in the window.
+func (e *Window) NewResizeObserver(cb dom.ResizeObserverCallback) dom.ResizeObserver {
+	return e.pipeline.NewResizeObserver(cb)
+}
+
+// NewIntersectionObserver creates an observer of element visibility in the
+// window.
+func (e *Window) NewIntersectionObserver(
+	cb dom.IntersectionObserverCallback,
+	options dom.IntersectionObserverInit,
+) (dom.IntersectionObserver, error) {
+	return e.pipeline.NewIntersectionObserver(cb, options)
+}
+
+// NewMutationObserver creates an observer of the window's document.
+func (e *Window) NewMutationObserver(cb dom.MutationCallback) dom.MutationObserver {
+	return internaldom.NewMutationObserver(e.doc, cb)
 }
 
 func (e *Window) Scheduler() scheduler.Scheduler {
