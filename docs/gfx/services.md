@@ -194,9 +194,13 @@ err = app.Run(ctx)
   Look up the host during setup or on that loop. A standalone document has no host.
   With a handle, request or cancel from any goroutine. Use the handle's `Post` or `Update`
   for ordinary tasks.
-- **`win.Layout()`** returns `dom.Layout` for geometry queries on the host loop.
-  `dom.LayoutOf(n)` looks up the provider from a node or document.
-  Use `win.Layout().BoundingClientRect(n)` for the scrolled border box in logical pixels.
+- **`win.ViewportSize()`** returns the viewport in logical pixels on the host loop.
+  Query geometry on elements: `el.GetBoundingClientRect()` returns the scrolled,
+  transformed border box in logical pixels, and `el.GetClientRects()`, `el.ClientWidth()`,
+  `el.ScrollHeight()` and `el.ScrollIntoView(opts)` follow CSSOM View.
+- **`doc.Host().NewMutationObserver`, `NewResizeObserver` and `NewIntersectionObserver`**
+  create observers on the host loop. `ResizeObserver` reports device-pixel boxes using the
+  window's scale factor.
 
 ```go
 win := gfx.WindowOf(button)

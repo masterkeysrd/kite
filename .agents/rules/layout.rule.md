@@ -14,8 +14,13 @@ Background: `docs/architecture/layout.md`. Also load the `layout-engine` skill. 
 change needs a `testing.B` benchmark.
 
 **Geometry queries**
-- `engine.DocumentLayout` implements `dom.Layout`. It converts fragment geometry from
-  layout quanta to logical port units. Keep the render root separate from this provider.
+- `engine.DocumentLayout` implements `internaldom.Geometry`, the private provider behind the
+  CSSOM View methods on `Element`, `Range` and `Document`. It converts fragment geometry from
+  layout quanta to logical port units, applies paint-time transforms, and returns one rect per
+  inline line. Keep the render root separate from this provider.
+- `ResizeObserver` runs after Layout and before Paint, re-laying out in the same frame at
+  strictly deeper depths so it terminates. `IntersectionObserver` runs after it, on final
+  geometry, clipping through overflow ancestors.
 
 **Inline**
 - Inline formatting contexts use a flat list of `InlineItem`s, never a recursive tree walk

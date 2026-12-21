@@ -100,8 +100,9 @@ var SearchField = kitex.FC("SearchField", func(kitex.NoProps) kitex.Node {
 
 ### Viewport size and color scheme
 
-For a one-time measurement on the host loop, `dom.LayoutOf(doc)` returns the terminal's
-`dom.Layout`. Its `ViewportSize()` reports dimensions in cells without subscribing to resize events.
+For a one-time measurement on the host loop, `doc.Host().ViewportSize()` reports the terminal's
+dimensions in cells without subscribing to resize events. Elements answer geometry queries directly:
+`GetBoundingClientRect`, `GetClientRects`, `ClientWidth`, `ScrollHeight` and `ScrollIntoView`.
 
 - `ui.UseViewportSize()` returns the terminal's current cell dimensions as a `geom.Size` (`Width` and `Height` are `float32`) and re-renders on `event.EventResize`. When only styling changes with width or height, prefer [media queries](styling.md#respond-to-viewport-size).
 - `ui.UseColorScheme()` returns the host's preferred background appearance (`style.ColorSchemeDark`, `style.ColorSchemeLight`, or `style.ColorSchemeUnknown`) and re-renders when it changes. See [Preferred color scheme](styling.md#preferred-color-scheme) for how Kite detects the host preference and how to declare scheme-aware styles.

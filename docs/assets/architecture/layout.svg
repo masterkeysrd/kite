@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" width="900" height="510" role="img" aria-labelledby="layout-title layout-desc">
   <title id="layout-title">LayoutNG Formatting Contexts and Constraint Flow</title>
-  <desc id="layout-desc">Data flow through Kite's LayoutNG engine: ConstraintSpace (ContainingSpace, ContainerSpace, AvailableSize via BuildChildSpace) and port-supplied LayoutMetrics and TextShaper feed into six formatting contexts (Block, Flex, Grid, Inline, Table, List) to produce an immutable layout.Fragment tree consumed by Paint, dom.Layout, and Focus.</desc>
+  <desc id="layout-desc">Data flow through Kite's LayoutNG engine: ConstraintSpace (ContainingSpace, ContainerSpace, AvailableSize via BuildChildSpace) and port-supplied LayoutMetrics and TextShaper feed into six formatting contexts (Block, Flex, Grid, Inline, Table, List) to produce an immutable layout.Fragment tree consumed by Paint, CSSOM View, and Focus.</desc>
 
   <defs>
     <style>
@@ -137,7 +137,7 @@
     <text x="581" y="468" text-anchor="middle" class="sans consumer-sub">Term &amp; GFX</text>
 
     <rect x="640" y="431" width="102" height="48" rx="7" fill="#182235" stroke="#38bdf8" stroke-opacity="0.55"/>
-    <text x="691" y="452" text-anchor="middle" class="mono consumer-title">dom.Layout</text>
+    <text x="691" y="452" text-anchor="middle" class="mono consumer-title">CSSOM View</text>
     <text x="691" y="468" text-anchor="middle" class="sans consumer-sub">BoundingRect</text>
 
     <rect x="750" y="431" width="102" height="48" rx="7" fill="#182235" stroke="#f59e0b" stroke-opacity="0.55"/>

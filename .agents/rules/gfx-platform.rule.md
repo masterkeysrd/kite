@@ -76,7 +76,7 @@ files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx
   for role-specific features. Hooks wrap these lookups and `statechange`.
   `gfx.Host` identifies the owner. Hosts own their geometry provider; their loop owns
   dispatch scratch and callback scope.
-  Read geometry through `Host.Layout()` on the host loop. Handles must not expose the
+  Read geometry through element methods and `Host.ViewportSize()` on the host loop. Handles must not expose the
   loop. Event shortcuts belong only on concrete types.
 - Setters return nothing and are safe from any goroutine. Native effects run on the main
   thread through the platform command queue; document changes go through `eng.PostMacro` on the

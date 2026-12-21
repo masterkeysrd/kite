@@ -154,7 +154,7 @@
 
     <rect x="48" y="418" width="194" height="40" rx="6" fill="#182235" stroke="#334866"/>
     <text x="145" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/engine</text>
-    <text x="145" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">Frame loop, sync &amp; dom.Layout</text>
+    <text x="145" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">Frame loop, sync &amp; CSSOM View</text>
 
     <rect x="254" y="418" width="166" height="40" rx="6" fill="#182235" stroke="#334866"/>
     <text x="337" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/dom</text>

@@ -12,9 +12,20 @@ To keep author APIs ergonomic without coupling application state to layout geome
 `core/dom` defines the contracts for documents, elements, text, listeners and selection.
 `internal/dom` implements the logical tree. The ports construct documents with their own
 body elements, without registering an implementation. Neither DOM package imports style,
-layout or render packages. `Host.Layout()` returns the engine's `dom.Layout`. `dom.LayoutOf(node)`
-accepts a node or document and returns nil without a host or provider. Like browser layout
-queries, `GetBoundingClientRect` can refresh pending layout. Read geometry on the host loop.
+layout or render packages. Geometry follows CSSOM View: `Element.GetBoundingClientRect`,
+`GetClientRects`, `ClientTop/Left/Width/Height`, `ScrollWidth/Height` and `ScrollIntoView`,
+`Range.GetBoundingClientRect` and `GetClientRects`, `Document.ElementFromPoint`,
+`ElementsFromPoint` and `CaretPositionFromPoint`, and `Host.ViewportSize()`. Like browser
+layout queries they can refresh pending layout, so read geometry on the host loop.
+
+`Host.NewMutationObserver`, `NewResizeObserver` and `NewIntersectionObserver` create observers
+that run on the host loop. `MutationObserver` records `childList`, `attributes` (with
+`AttributeFilter` and old values) and `characterData` changes, optionally over a subtree,
+and delivers them in a microtask; `TakeRecords` drains early and `Disconnect` stops. `ResizeObserver`
+reports content, border and device-pixel boxes after layout and before paint, re-running
+layout in the same frame and skipping targets that are not deeper than the previous delivery
+so it always terminates. `IntersectionObserver` clips each target through its overflow
+ancestors and the root plus `RootMargin`, and fires on `Thresholds` crossings.
 
 `CreateDocumentFragment` groups detached nodes. Inserting the fragment moves its
 children in order, leaving the fragment empty. `Children` skips text; `ChildNodes`
@@ -123,7 +134,7 @@ so that equal content compares equal.
 On the document loop, call `host.GetComputedStyle(n)` for a copy of the port's resolved
 style. It may refresh pending style and layout and returns `false` when no style exists.
 With only a node, use `gfx.HostOf(n)` or `term.TerminalFrom(n.OwnerDocument())` to
-find its host. Neither the logical document nor `dom.Layout` exposes computed style.
+find its host. Neither the logical document nor the geometry queries expose computed style.
 
 Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and
 implement `inspector.PseudoTarget` for `:hov` forcing. Forced states clear when the last
@@ -156,7 +167,7 @@ body. `IsElementActive` includes this fallback; `IsElementFocused` checks actual
 At binding the document gives the host's `focus.Manager` private callbacks to read and write
 stored focus. The manager checks `dom.Focusable`, `dom.Disableable`,
 scope membership and a live rendered predicate supplied by the runtime. Tab visits public
-children only. Spatial navigation reads bounds through `dom.LayoutOf(doc).BoundingClientRect`.
+children only. Spatial navigation reads bounds through `GetBoundingClientRect`.
 Before unlinking a focused subtree the document notifies the manager, which focuses the
 nearest eligible ancestor or clears focus. Each transition records the new element before
 `blur`, `focusout`, `focus` and `focusin`; focus moved during `blur` redirects the
@@ -170,8 +181,8 @@ and `IsComposing`. IME sessions dispatch `compositionstart`, `compositionupdate`
 `Visibility`, `PointerEvents` and `UserSelect` in both style packages feed these
 paths: hidden boxes keep layout but skip paint, focus and hits; `pointer-events: none`
 lets hits fall through; and `user-select` filters `Selection.String()` only.
-`Host.Layout()` returns the six-method `dom.Layout`. Caret geometry and selectability
-queries stay internal to `internaldom.Runtime`.
+Caret geometry and selectability queries stay internal to `internaldom.Runtime`, whose
+`Geometry` backs the public CSSOM View methods.
 
 Both runtimes use `internal/engine` for clipboard and drag defaults. The document stores
 selection ranges. The host passes the hit node to the drag handler to check for disabled

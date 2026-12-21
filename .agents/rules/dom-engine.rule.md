@@ -31,8 +31,10 @@ load the `dom-operations` skill.
 **Document task scope**
 - Hosts own the loop and the geometry provider; the loop owns dispatch scratch and callback
   scope. Each host binds `internaldom.BindHost(doc, runtime)` once before publishing its
-  document and never replaces it. `Document.Host()` is read-only. Use `Host.Layout()` or
-  `dom.LayoutOf(node)` for geometry. The document never schedules or dispatches by itself.
+  document and never replaces it. `Document.Host()` is read-only. Geometry comes from
+  CSSOM View methods (`GetBoundingClientRect`, `ElementFromPoint`, `Host.ViewportSize()`)
+  routed through the private `internaldom.Geometry`. The document never schedules or
+  dispatches by itself.
 - Keep the loop internal. `internaldom.LoopFor(doc)` must not require DOM access or probe
   the host. `OwnerDocument()` and geometry queries still require DOM access.
 - With `kitestrict`, DOM entry points call `assertInTask` against the loop's private

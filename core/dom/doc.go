@@ -1,50 +1,108 @@
-// Package dom defines Kite's logical tree and its [Host] event boundary.
-// [EventTarget] registers [Listener] callbacks and dispatches an [Event]
-// synchronously through capture, target and bubble on the owning loop.
-// [Host.NewEventTarget] creates a target without ancestors on the same loop.
-// [Event.StopPropagation] finishes the current target; only
-// [Event.StopImmediatePropagation] skips its remaining listeners.
-// [Host.NewAbortController] creates a controller whose signal cancels listeners
-// through [WithSignal]. [Host.AbortedSignal], [Host.TimeoutSignal] and
-// [Host.AnySignal] create immediate, timed and combined signals. Timeout
-// listeners run in a host task and can access the document directly.
-// Use errors.Is with [Error] constants such as [AbortError]. Wrap them with
+// Package dom defines Kite's logical DOM tree, W3C event and observer
+// contracts, CSSOM View geometry queries, and the [Host] boundary.
+//
+// # Tree and Ownership
+//
+// Obtain a [Document] from a [Host], or create a standalone tree with
+// term.NewDocument or gfx.NewDocument. Mutate a hosted document only during
+// initial setup or on its owning loop; keep an unhosted tree on one goroutine.
+// Reading the tree is allowed during rendering, while mutations are restricted
+// to tasks outside rendering.
+//
+//   - Identity: parents, queries, and event targets always return the element
+//     you created, even after detachment or adoption. Define custom elements by
+//     embedding the port's element.Custom.
+//   - Fragments and cloning: a [DocumentFragment] groups detached children and
+//     empties itself when inserted. [Node.CloneNode] copies public content
+//     without listeners, focus, or overlay registrations.
+//   - Encapsulation: [ParentNode] queries, tree traversal, and [Element.Matches]
+//     operate on public nodes only; private control subtrees are never exposed.
+//   - Lifecycle: implement [Lifecycle] to react synchronously as a node enters
+//     or leaves a connected tree.
+//
+// # Events and Abort Signals
+//
+// [EventTarget] registers [Listener] callbacks and dispatches each [Event]
+// synchronously through capture, target, and bubble on the owning loop.
+// [Event.StopPropagation] finishes the current target, whereas
+// [Event.StopImmediatePropagation] also skips remaining listeners on that
+// target.
+//
+// [Host.NewEventTarget] creates a standalone target on the host loop.
+// [Host.NewAbortController], [Host.AbortedSignal], [Host.TimeoutSignal], and
+// [Host.AnySignal] manage cancellation; passing a signal via [WithSignal]
+// automatically removes a listener on abort. Timeout callbacks run in a host
+// task and may access the document directly.
+//
+//	ctrl := host.NewAbortController()
+//	btn.AddEventListener("click", onClick, dom.WithSignal(ctrl.Signal()))
+//	ctrl.Abort(nil) // removes onClick
+//
+// # Observers
+//
+// Hosts construct realm-bound observers that run on the document loop:
+//
+//   - [Host.NewMutationObserver] records public childList, attribute, and
+//     characterData mutations and delivers batched [MutationRecord] slices on a
+//     microtask checkpoint. Private control subtrees are never reported.
+//   - [Host.NewResizeObserver] delivers [ResizeObserverEntry] box measurements
+//     after layout and before paint on the same frame, with a depth-based loop
+//     guard against oscillating callbacks.
+//   - [Host.NewIntersectionObserver] tracks visibility of target elements
+//     against the viewport or a scrollable ancestor [Element] with configurable
+//     margins and ratio thresholds.
+//
+// Observing an element's box size:
+//
+//	ro := host.NewResizeObserver(func(entries []dom.ResizeObserverEntry, _ dom.ResizeObserver) {
+//		for _, entry := range entries {
+//			_ = entry.ContentBoxSize
+//		}
+//	})
+//	ro.Observe(panel, dom.ResizeObserverOptions{})
+//
+// # Geometry and CSSOM View
+//
+// Geometry queries follow CSSOM View and refresh pending layout on demand:
+//
+//   - Element boxes: [Element.GetBoundingClientRect], [Element.GetClientRects],
+//     [Element.ClientTop], [Element.ClientLeft], [Element.ClientWidth],
+//     [Element.ClientHeight], [Element.ScrollWidth], and [Element.ScrollHeight].
+//   - Scrolling and frames: [Element.Scroll], [Element.ScrollTo],
+//     [Element.ScrollBy], [Element.ScrollIntoView], [Host.ViewportSize], and
+//     one-shot [Host.RequestAnimationFrame] callbacks.
+//   - Ranges and hit testing: [Range.GetBoundingClientRect],
+//     [Range.GetClientRects], [Document.ElementFromPoint],
+//     [Document.ElementsFromPoint], and [Document.CaretPositionFromPoint].
+//
+// # Ranges, Selection, and Focus
+//
+// [AbstractRange] exposes boundary points shared by live [Range] values (which
+// track and edit the tree) and immutable [StaticRange] snapshots. [Selection]
+// holds at most one live range with a fixed anchor and a moving focus, so
+// [Selection.Extend] can move forward or backward as reported by
+// [Selection.Direction]. [Selection.String] omits text excluded by user-select,
+// while [Range.String] and [Range.CloneContents] read the raw public tree.
+// Selection updates apply immediately and coalesce into one selectionchange
+// task.
+//
+// [Document] tracks overlays, host focus ([Document.HasFocus]), and the active
+// element. When nothing is focused, [Document.ActiveElement] falls back to
+// [Document.Body]; [Document.IsElementActive] includes this fallback, while
+// [Document.IsElementFocused] checks actual focus. Focus traversal and
+// [FocusScope] stacks delegate to the host.
+//
+// # Pointer Capture, Drag and Drop, and Errors
+//
+// [Element.SetPointerCapture] routes an active pointer's events to the element
+// starting at its next event (firing gotpointercapture first);
+// [Element.ReleasePointerCapture] releases it, [Element.HasPointerCapture]
+// queries pending or active capture, and pointer release ends capture with
+// lostpointercapture. [Element.Draggable] and [Element.SetDraggable] mark an
+// element as an HTML drag source.
+//
+// [RoleOf] and [AccessibleName] expose public element semantics for
+// accessibility and testing. Match DOM exceptions with errors.Is against
+// [Error] constants such as [AbortError] or [RangeError], and wrap them with
 // fmt.Errorf and %w to add context without losing the exception name.
-// Obtain a document from a host or create a standalone tree with
-// term.NewDocument or gfx.NewDocument. Use document operations during setup
-// or on the owning loop. Keep an unhosted tree on one goroutine. Read the
-// tree during rendering, but make changes only outside rendering.
-// Parents, queries and event targets use the element you created, even
-// after detachment or adoption. Use the port's element.Custom to define one.
-// A [DocumentFragment] groups detached children. Inserting it transfers its
-// children in tree order and empties it. [ParentNode] queries search public
-// descendants only; [Element.Matches] tests the element itself. Cloning copies
-// public content without listeners, focus or overlay registration.
-// [AbstractRange] reads boundary points from either kind of range. [Range]
-// is live and edits the tree; [StaticRange] keeps its original nodes and
-// offsets. [Selection] holds one live range with a fixed anchor and a
-// moving focus, so [Selection.Extend] can select backward or forward and
-// [Selection.Direction] reports which. [Selection.String] omits text that
-// the style's user-select excludes, while [Range.String] and
-// [Range.CloneContents] read the pure tree.
-// A [Document] owns [Element] and [TextNode] nodes and records selection,
-// overlays and the visible focused element. With no focus, ActiveElement
-// returns the body. IsElementActive includes this fallback; IsElementFocused
-// checks actual focus. The document asks the host to move focus and manage
-// scopes. Tree traversal visits application children, not the private nodes
-// that implement built-in controls. [Lifecycle] provides callbacks for nodes
-// entering or leaving a connected tree. A host binds its document once and
-// provides geometry and one-shot animation frames. [Host.Layout] and
-// [LayoutOf] return the [Layout] geometry queries. [Document.HasFocus]
-// reports host focus. Selection changes immediately; the host queues one
-// selectionchange task for changes made before delivery.
-// [Element.SetPointerCapture] routes the events of an active pointer to the
-// element, such as a mouse with a button held. The capture is pending until
-// the pointer's next event, which fires gotpointercapture first;
-// [Element.ReleasePointerCapture] drops it, [Element.HasPointerCapture]
-// reports a pending or active capture, and releasing the pointer ends it
-// with lostpointercapture. [Element.Draggable] and [Element.SetDraggable]
-// make an element a drag source for HTML drag and drop.
-// [RoleOf] and [AccessibleName] describe public elements for accessibility
-// and testing.
 package dom
