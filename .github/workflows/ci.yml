@@ -125,7 +125,7 @@ jobs:
         run: go run ./wasm/cmd/genexamples
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: latest
           working-directory: ${{ matrix.dir }}
@@ -134,7 +134,7 @@ jobs:
       # because on main the merge base with origin/main is HEAD itself. A new
       # branch has no previous push (all-zero SHA) and falls back to main.
       - name: Lint changed lines
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         env:
           LINT_BASE: >-
             ${{ vars.KITE_LINT_BASE
